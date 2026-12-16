@@ -1,5 +1,6 @@
 // Copyright (C) 2026 Openline contributors. SPDX-License-Identifier: GPL-3.0-or-later
 import AppKit
+import Contacts
 import Observation
 import OpenlineCore
 import OpenlineKit
@@ -36,6 +37,7 @@ enum AppSection: String, CaseIterable, Hashable {
     static let shared = AppModel()
 
     let phone: PhoneCoordinator
+    let systemContacts: SystemContactBook
     let diagnosticLog: DiagnosticLog
     let startupError: String?
 
@@ -70,16 +72,22 @@ enum AppSection: String, CaseIterable, Hashable {
             failure = error.localizedDescription
             database = try! AppDatabase()
         }
-        let logging = (try? database.settings().diagnosticLogging) ?? false
+        let stored = try? database.settings()
+        let logging = stored?.diagnosticLogging ?? false
         var logHandler: (@Sendable (String) -> Void)?
         if logging { logHandler = { log.append($0) } }
         let sip = PJSIPService(userAgent: "Openline/\(Bundle.main.shortVersion)", logLevel: logging ? 5 : 0, log: logHandler)
         phone = PhoneCoordinator(sip: sip, database: database, credentials: KeychainCredentialStore(service: profile.map { "org.openline.test.\($0)" } ?? "org.openline.sip"),
                                  ringer: ToneRinger(), microphone: SystemMicrophoneAccess())
         startupError = failure
+        systemContacts = SystemContactBook(source: MacContactSource())
+        useSystemContactsAtLaunch = stored?.useSystemContacts ?? false
         phone.presenter = self
         notifier.delegate = self
+        systemContacts.onChange = { [phone] in phone.systemContacts = $0 }
     }
+
+    @ObservationIgnored private let useSystemContactsAtLaunch: Bool
 
     func start() {
         guard !started else { return }
@@ -97,6 +105,10 @@ enum AppSection: String, CaseIterable, Hashable {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.phone.networkChanged() }
         }
+        NotificationCenter.default.addObserver(forName: .CNContactStoreDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.systemContacts.reload() }
+        }
+        if useSystemContactsAtLaunch { Task { await systemContacts.enable() } }
     }
 
     // MARK: Navigation
@@ -113,6 +125,18 @@ enum AppSection: String, CaseIterable, Hashable {
 
     func focusDialer() {
         show(.keypad)
+        dialerFocusRequest += 1
+    }
+
+    /// A `tel:`, `sip:` or `sips:` link only fills the dialer. It never dials,
+    /// because any web page can open one. Malformed links are ignored.
+    func openCallLink(_ url: URL) {
+        guard let target = CallLink.dialTarget(for: url) else { return }
+        dialText = target
+        section = .keypad
+        // A live call keeps the focus. The number waits in the Keypad.
+        guard !phone.hasLiveCall else { return }
+        openMainWindow()
         dialerFocusRequest += 1
     }
 
@@ -153,9 +177,45 @@ enum AppSection: String, CaseIterable, Hashable {
     func callTarget(for entry: CallHistoryEntry) { call(entry.dialTarget, account: entry.accountID) }
 
     func addToContacts(_ entry: CallHistoryEntry) {
-        contactDraftFromHistory = Contact(name: entry.displayIdentity == entry.dialTarget ? "" : entry.displayIdentity,
+        let known = match(for: entry)?.name
+        contactDraftFromHistory = Contact(name: known ?? (entry.displayIdentity == entry.dialTarget ? "" : entry.displayIdentity),
                                           numbers: [ContactNumber(value: entry.dialTarget)])
         section = .contacts
+    }
+
+    // MARK: Mac contacts
+
+    /// Asks for access when turned on. A refusal leaves the setting off.
+    func setUseSystemContacts(_ enabled: Bool) {
+        guard enabled else {
+            systemContacts.disable()
+            try? phone.updateSettings { $0.useSystemContacts = false }
+            return
+        }
+        Task {
+            if await systemContacts.enable() { try? phone.updateSettings { $0.useSystemContacts = true } }
+        }
+    }
+
+    /// Picks up access granted or revoked in System Settings since launch.
+    func refreshSystemContactsAccess() async {
+        systemContacts.refreshAccess()
+        if phone.settings.useSystemContacts, !systemContacts.isEnabled, systemContacts.access == .granted {
+            await systemContacts.enable()
+        }
+    }
+
+    /// Local contacts first, then the Mac's, without repeating a number a
+    /// local suggestion already covers.
+    func dialSuggestions(for query: String, limit: Int) -> [DialSuggestion] {
+        let local = phone.contacts.filter { $0.primaryTarget != nil && $0.matches(search: query) }.prefix(limit)
+        var found = local.map { DialSuggestion(id: $0.id.uuidString, name: $0.name, target: $0.primaryTarget ?? "", isSystem: false) }
+        let system = phone.systemContacts.search(query, limit: limit - found.count) { contact in
+            guard let target = contact.primaryTarget else { return false }
+            return !local.contains { $0.dialTargets.contains { NumberMatcher.matches($0, target) } }
+        }
+        found += system.map { DialSuggestion(id: "system-" + $0.id, name: $0.name, target: $0.primaryTarget ?? "", isSystem: true) }
+        return found
     }
 
     // MARK: CallPresenting
@@ -186,7 +246,14 @@ enum AppSection: String, CaseIterable, Hashable {
         phone.accounts.first { $0.id == id }?.displayName ?? String(localized: "Removed account")
     }
 
-    func contact(_ id: UUID?) -> Contact? { id.flatMap { id in phone.contacts.first { $0.id == id } } }
+    func match(for entry: CallHistoryEntry) -> ContactMatch? {
+        ContactMatcher.resolve(entry, local: phone.contacts, system: phone.systemContacts)
+    }
+
+    /// The Openline contact for a past call, never one from the Mac's Contacts app.
+    func contact(for entry: CallHistoryEntry) -> Contact? { match(for: entry)?.localContact }
+
+    func displayName(_ entry: CallHistoryEntry) -> String { match(for: entry)?.name ?? entry.displayIdentity }
 
     var menuBarIconVisible: Binding<Bool> {
         // The label holds the only always-alive openWindow action, so it stays
@@ -215,6 +282,14 @@ enum AppSection: String, CaseIterable, Hashable {
             NSAlert(error: error).runModal()
         }
     }
+}
+
+struct DialSuggestion: Identifiable {
+    let id: String
+    let name: String
+    let target: String
+    /// From the Mac's Contacts app rather than Openline's own contacts.
+    let isSystem: Bool
 }
 
 extension Bundle {

@@ -110,19 +110,14 @@ struct KeypadView: View {
 
     @ViewBuilder private var matches: some View {
         let query = model.dialText
-        let found = query.count < 2 ? [] : Array(model.phone.contacts.filter { $0.matches(search: query) }.prefix(3))
+        let found = query.count < 2 ? [] : model.dialSuggestions(for: query, limit: 3)
         if !found.isEmpty {
             VStack(spacing: 2) {
-                ForEach(found) { contact in
+                ForEach(found) { suggestion in
                     Button {
-                        if let target = contact.primaryTarget { model.dialText = target }
+                        model.dialText = suggestion.target
                     } label: {
-                        HStack {
-                            Text(contact.name)
-                            Spacer()
-                            Text(contact.primaryTarget ?? "").foregroundStyle(.secondary)
-                        }
-                        .contentShape(Rectangle())
+                        SuggestionRow(suggestion: suggestion)
                     }
                     .buttonStyle(.plain)
                 }
@@ -146,5 +141,26 @@ struct KeypadView: View {
         } else if let lastDialled {
             model.dialText = lastDialled
         }
+    }
+}
+
+/// A contact offered while typing a number. Ones from the Mac's Contacts app
+/// are marked, since they can't be edited in Openline.
+struct SuggestionRow: View {
+    let suggestion: DialSuggestion
+
+    var body: some View {
+        HStack {
+            Text(suggestion.name)
+            if suggestion.isSystem {
+                Image(systemName: "person.crop.square")
+                    .foregroundStyle(.secondary)
+                    .help(Text("From Contacts"))
+                    .accessibilityLabel(Text("From Contacts"))
+            }
+            Spacer()
+            Text(suggestion.target).foregroundStyle(.secondary)
+        }
+        .contentShape(Rectangle())
     }
 }

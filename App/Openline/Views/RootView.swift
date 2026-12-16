@@ -93,13 +93,33 @@ struct CallBanner: View {
     let call: SIPCall
 
     var body: some View {
-        HStack {
-            Image(systemName: "phone.connection.fill").foregroundStyle(.green).accessibilityHidden(true)
-            Text(model.displayName(call)).fontWeight(.medium).lineLimit(1)
-            Text(call.state.title).foregroundStyle(.secondary)
-            Spacer()
-            Button("Show Call") { model.showCallPanel() }
-            Button("Hang Up", role: .destructive) { model.perform { try await model.phone.hangup() } }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Image(systemName: "phone.connection.fill").foregroundStyle(.green).accessibilityHidden(true)
+                Text(model.displayName(call)).fontWeight(.medium).lineLimit(1)
+                Text(call.state.title).foregroundStyle(.secondary)
+                Spacer()
+                Button("Show Call") { model.showCallPanel() }
+                Button("Hang Up", role: .destructive) { model.perform { try await model.phone.hangup() } }
+            }
+            if let waiting = model.phone.waitingCall {
+                HStack {
+                    Image(systemName: waiting.state == .incoming ? "phone.arrow.down.left.fill" : "pause.circle.fill")
+                        .foregroundStyle(waiting.state == .incoming ? .green : .orange)
+                        .accessibilityHidden(true)
+                    Text(model.displayName(waiting)).lineLimit(1)
+                    Text(waiting.state == .incoming ? "Call waiting" : waiting.state.title).foregroundStyle(.secondary)
+                    Spacer()
+                    if waiting.state == .incoming {
+                        Button("Decline") { model.perform { try await model.phone.decline() } }
+                        Button("Hold & Answer") { model.perform { try await model.phone.answer() } }
+                    } else {
+                        Button("Swap") { model.perform { try await model.phone.swapCalls() } }
+                            .disabled(model.phone.isSwitchingCalls || waiting.state != .held)
+                    }
+                }
+                .disabled(model.phone.isSwitchingCalls)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -145,12 +165,28 @@ struct MenuBarContent: View {
             .disabled(!call.state.isConnected)
             Button("Hang Up") { model.perform { try await model.phone.hangup() } }
         }
+        if let waiting = model.phone.waitingCall {
+            Divider()
+            if waiting.state == .incoming {
+                Text("Call waiting: \(model.displayName(waiting))")
+                Group {
+                    Button("Hold and Answer") { model.perform { try await model.phone.answer() } }
+                    Button("End and Answer") { model.perform { try await model.phone.endAndAnswer() } }
+                    Button("Decline") { model.perform { try await model.phone.decline() } }
+                }
+                .disabled(model.phone.isSwitchingCalls)
+            } else {
+                Text("On hold: \(model.displayName(waiting))")
+                Button("Swap Calls") { model.perform { try await model.phone.swapCalls() } }
+                    .disabled(model.phone.isSwitchingCalls || waiting.state != .held)
+            }
+        }
         let recent = Array(model.phone.history.prefix(5))
         if !recent.isEmpty {
             Divider()
             Menu("Recent Calls") {
                 ForEach(recent) { entry in
-                    Button(entry.displayIdentity) { model.callTarget(for: entry) }
+                    Button(model.displayName(entry)) { model.callTarget(for: entry) }
                 }
             }
         }

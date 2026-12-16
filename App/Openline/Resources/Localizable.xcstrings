@@ -146,6 +146,12 @@
     "Call updating" : {
 
     },
+    "Call waiting" : {
+
+    },
+    "Call waiting: %@" : {
+
+    },
     "Calling…" : {
 
     },
@@ -206,6 +212,9 @@
     "Copy Number" : {
 
     },
+    "Couldn't read your contacts: %@" : {
+
+    },
     "DTMF" : {
 
     },
@@ -257,7 +266,13 @@
     "Enabled" : {
 
     },
+    "End & Answer" : {
+
+    },
     "End Call and Quit" : {
+
+    },
+    "End and Answer" : {
 
     },
     "End the current call and quit?" : {
@@ -311,6 +326,9 @@
     "Finish the current call first." : {
 
     },
+    "From Contacts" : {
+
+    },
     "General" : {
 
     },
@@ -324,6 +342,15 @@
 
     },
     "Hold" : {
+
+    },
+    "Hold & Answer" : {
+
+    },
+    "Hold and Answer" : {
+
+    },
+    "Hold this call and return to the other one" : {
 
     },
     "Home" : {
@@ -383,7 +410,13 @@
     "Light" : {
 
     },
+    "Look Up Names in Mac Contacts" : {
+
+    },
     "Make Default" : {
+
+    },
+    "Make Openline the Default for Calls" : {
 
     },
     "Mark a contact as a favorite to call it from here." : {
@@ -413,6 +446,9 @@
     "Name" : {
 
     },
+    "Names callers and finds numbers on the keypad using the Contacts app. Openline only reads your contacts, keeps them in memory and never sends them anywhere. Openline's own contacts win when both match." : {
+
+    },
     "New Call" : {
 
     },
@@ -429,6 +465,9 @@
 
     },
     "No accounts enabled" : {
+
+    },
+    "No app" : {
 
     },
     "No response yet" : {
@@ -461,13 +500,22 @@
     "On hold" : {
 
     },
+    "On hold: %@" : {
+
+    },
     "Open Phone" : {
+
+    },
+    "Open Privacy Settings…" : {
 
     },
     "Openline" : {
 
     },
     "Openline is free software under the GNU GPL version 3 or later. It uses PJSIP, Opus, libsrtp, WebRTC AEC3 and GRDB; see THIRD_PARTY_LICENSES.md." : {
+
+    },
+    "Openline isn't allowed to read your contacts. Allow it in System Settings, then turn this on again." : {
 
     },
     "Openline keeps running when you close its window, so calls still arrive. Quit it to go offline; while it isn't running, you can't receive calls." : {
@@ -492,6 +540,12 @@
 
     },
     "Password unavailable in Keychain" : {
+
+    },
+    "Phone Links Open In" : {
+
+    },
+    "Phone and SIP links from other apps fill in the Keypad. Openline never dials a link until you click Call." : {
 
     },
     "Pound" : {
@@ -668,6 +722,12 @@
 
     },
     "Stop Test" : {
+
+    },
+    "Swap" : {
+
+    },
+    "Swap Calls" : {
 
     },
     "System" : {

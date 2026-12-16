@@ -32,11 +32,18 @@ final class FakeSIP: SIPService, @unchecked Sendable {
         return "h1"
     }
     func sendRinging(handle: String) async throws { note("ringing") }
-    func answer(handle: String) async throws { note("answer") }
-    func hangup(handle: String, statusCode: Int) async throws { note("hangup \(statusCode)") }
+    func answer(handle: String) async throws {
+        note("answer")
+        note("answer \(handle)")
+    }
+    func hangup(handle: String, statusCode: Int) async throws {
+        note("hangup \(statusCode)")
+        note("hangup \(handle) \(statusCode)")
+    }
     func setHold(_ hold: Bool, handle: String) async throws {
         if failHold { throw CocoaError(.featureUnsupported) }
         note("hold \(hold)")
+        note("hold \(handle) \(hold)")
     }
     func setMuted(_ muted: Bool, handle: String) async throws { note("mute \(muted)") }
     func sendDTMF(_ digits: String, mode: DTMFMode, handle: String) async throws { note("dtmf \(digits)") }
@@ -165,17 +172,192 @@ struct SlowMicrophone: MicrophoneAccess {
         }
     }
 
-    func testIncomingDuringCallGetsBusyAndDoesNotReplaceIt() async throws {
+    // MARK: Call waiting
+
+    /// An established outgoing call "h1" with incoming "in2" ringing behind it.
+    private func establishWithWaiting() async throws {
+        try await establishOutgoing()
+        incoming("in2", from: "<sip:777@pbx>")
+        await settled(phone.waitingCall?.state == .incoming)
+    }
+
+    /// "in2" answered after "h1" was held.
+    private func answerWaitingCall() async throws {
+        try await establishWithWaiting()
+        try await phone.answer()
+        sip.emit(.callMedia(handle: "h1", phase: .localHold))
+        await settled(sip.calls.contains("answer in2"))
+        sip.emit(.callPhase(handle: "in2", phase: .confirmed, code: 200, reason: "OK", sipCallID: nil))
+        sip.emit(.callMedia(handle: "in2", phase: .active))
+        await settled(phone.activeCall?.state == .established && phone.activeCall?.engineHandle == "in2")
+    }
+
+    func testIncomingDuringCallWaitsAndLeavesCallUntouched() async throws {
         try await establishOutgoing()
         let live = phone.activeCall?.id
         incoming("in2")
-        await settled(sip.calls.contains("hangup 486"))
+        await settled(phone.waitingCall?.state == .incoming)
+        await settled(sip.calls.contains("ringing"))
         XCTAssertEqual(phone.activeCall?.id, live)
         XCTAssertEqual(phone.activeCall?.state, .established)
-        sip.emit(.callPhase(handle: "in2", phase: .disconnected, code: 486, reason: "Busy", sipCallID: nil))
+        XCTAssertFalse(sip.calls.contains { $0.hasPrefix("hangup") || $0.hasPrefix("hold") })
+    }
+
+    func testDeclinedWaitingCallLeavesFirstCallUntouched() async throws {
+        try await establishWithWaiting()
+        try await phone.decline()
+        XCTAssertTrue(sip.calls.contains("hangup in2 603"))
+        sip.emit(.callPhase(handle: "in2", phase: .disconnected, code: 603, reason: "Decline", sipCallID: nil))
+        await settled(phone.history.first?.outcome == .declined)
+        XCTAssertNil(phone.waitingCall)
+        XCTAssertEqual(phone.activeCall?.engineHandle, "h1")
+        XCTAssertEqual(phone.activeCall?.state, .established)
+        XCTAssertFalse(sip.calls.contains { $0.hasPrefix("hold") || $0.hasPrefix("hangup h1") })
+    }
+
+    func testMissedWaitingCallLeavesFirstCallUntouched() async throws {
+        try await establishWithWaiting()
+        sip.emit(.callPhase(handle: "in2", phase: .disconnected, code: 487, reason: "Terminated", sipCallID: nil))
+        await settled(phone.history.first?.outcome == .missed)
+        XCTAssertNil(phone.waitingCall)
+        XCTAssertEqual(phone.activeCall?.state, .established)
+        XCTAssertEqual(phone.history.count, 1)
+    }
+
+    func testHoldAndAnswerWaitsForConfirmedHold() async throws {
+        try await establishWithWaiting()
+        try await phone.answer()
+        XCTAssertTrue(sip.calls.contains("hold h1 true"))
+        XCTAssertFalse(sip.calls.contains("answer in2"))
+        XCTAssertTrue(phone.isSwitchingCalls)
+        sip.emit(.callMedia(handle: "h1", phase: .localHold))
+        await settled(sip.calls.contains("answer in2"))
+        XCTAssertFalse(phone.isSwitchingCalls)
+        XCTAssertEqual(phone.activeCall?.engineHandle, "in2")
+        XCTAssertEqual(phone.waitingCall?.engineHandle, "h1")
+        XCTAssertEqual(phone.waitingCall?.state, .held)
+        sip.emit(.callPhase(handle: "in2", phase: .confirmed, code: 200, reason: "OK", sipCallID: nil))
+        await settled(phone.activeCall?.state == .established)
+    }
+
+    func testRejectedHoldKeepsWaitingCallRinging() async throws {
+        try await establishWithWaiting()
+        try await phone.answer()
+        sip.emit(.reinviteFailed(handle: "h1", code: 488, reason: "Not acceptable"))
+        await settled(phone.activeCall?.state == .established)
+        XCTAssertFalse(phone.isSwitchingCalls)
+        XCTAssertEqual(phone.waitingCall?.state, .incoming)
+        XCTAssertFalse(sip.calls.contains("answer in2"))
+    }
+
+    func testEndAndAnswer() async throws {
+        try await establishWithWaiting()
+        try await phone.endAndAnswer()
+        XCTAssertTrue(sip.calls.contains("hangup h1 0"))
+        XCTAssertTrue(sip.calls.contains("answer in2"))
+        XCTAssertFalse(sip.calls.contains { $0.hasPrefix("hold") })
+        XCTAssertEqual(phone.activeCall?.engineHandle, "in2")
+        sip.emit(.callPhase(handle: "h1", phase: .disconnected, code: 200, reason: "", sipCallID: nil))
+        await settled(phone.waitingCall == nil)
+        XCTAssertEqual(phone.activeCall?.engineHandle, "in2")
+        XCTAssertEqual(phone.history.first?.outcome, .answered)
+    }
+
+    func testSwapHoldsBeforeResuming() async throws {
+        try await answerWaitingCall()
+        try await phone.swapCalls()
+        XCTAssertTrue(sip.calls.contains("hold in2 true"))
+        XCTAssertFalse(sip.calls.contains("hold h1 false"))
+        sip.emit(.callMedia(handle: "in2", phase: .localHold))
+        await settled(sip.calls.contains("hold h1 false"))
+        XCTAssertEqual(phone.activeCall?.engineHandle, "h1")
+        XCTAssertEqual(phone.waitingCall?.engineHandle, "in2")
+        XCTAssertEqual(phone.waitingCall?.state, .held)
+        sip.emit(.callMedia(handle: "h1", phase: .active))
+        await settled(phone.activeCall?.state == .established)
+    }
+
+    func testHeldCallRemainsWhenOtherEnds() async throws {
+        try await answerWaitingCall()
+        sip.emit(.callPhase(handle: "in2", phase: .disconnected, code: 200, reason: "", sipCallID: nil))
+        await settled(phone.waitingCall == nil)
+        XCTAssertEqual(phone.activeCall?.engineHandle, "h1")
+        XCTAssertEqual(phone.activeCall?.state, .held)
+        try await phone.setHold(false)
+        XCTAssertTrue(sip.calls.contains("hold h1 false"))
+        sip.emit(.callPhase(handle: "h1", phase: .disconnected, code: 200, reason: "", sipCallID: nil))
+        await settled(phone.history.count == 2)
+        XCTAssertEqual(phone.history.map(\.outcome), [.answered, .answered])
+        XCTAssertEqual(Set(phone.history.map(\.direction)), [.incoming, .outgoing])
+        await settled(phone.activeCall == nil)
+    }
+
+    func testWaitingCallRingsAloneWhenFirstEnds() async throws {
+        try await establishWithWaiting()
+        sip.emit(.callPhase(handle: "h1", phase: .disconnected, code: 200, reason: "", sipCallID: nil))
+        await settled(phone.waitingCall == nil)
+        XCTAssertEqual(phone.activeCall?.engineHandle, "in2")
+        XCTAssertEqual(phone.activeCall?.state, .incoming)
+        try await phone.answer()
+        XCTAssertTrue(sip.calls.contains("answer in2"))
+    }
+
+    func testFirstCallEndingDuringHoldStillAnswersWaiting() async throws {
+        try await establishWithWaiting()
+        try await phone.answer()
+        sip.emit(.callPhase(handle: "h1", phase: .disconnected, code: 200, reason: "", sipCallID: nil))
+        await settled(sip.calls.contains("answer in2"))
+        XCTAssertNil(phone.waitingCall)
+        XCTAssertEqual(phone.activeCall?.engineHandle, "in2")
+    }
+
+    func testThirdCallGetsBusy() async throws {
+        try await answerWaitingCall()
+        incoming("in3")
+        await settled(sip.calls.contains("hangup in3 486"))
+        sip.emit(.callPhase(handle: "in3", phase: .disconnected, code: 486, reason: "Busy", sipCallID: nil))
         await settled(phone.history.count == 1)
         XCTAssertEqual(phone.history[0].outcome, .missed)
-        XCTAssertEqual(phone.activeCall?.id, live)
+        XCTAssertEqual(phone.activeCall?.engineHandle, "in2")
+        XCTAssertEqual(phone.waitingCall?.engineHandle, "h1")
+    }
+
+    func testIncomingWhileDialingGetsBusy() async throws {
+        try await phone.dial("102")
+        incoming("in2")
+        await settled(sip.calls.contains("hangup in2 486"))
+        XCTAssertNil(phone.waitingCall)
+    }
+
+    func testDialRejectedWithTwoCalls() async throws {
+        try await answerWaitingCall()
+        do {
+            try await phone.dial("103")
+            XCTFail("Expected rejection")
+        } catch {
+            XCTAssertEqual(error as? PhoneError, .callInProgress)
+        }
+    }
+
+    func testAccountChangeRejectedWhileCallHeld() async throws {
+        let other = SIPAccount(server: "b", username: "2")
+        try await phone.saveAccount(other, password: "p")
+        try await establishOutgoing()
+        sip.emit(.incomingCall(handle: "in2", account: other.id, remoteURI: "<sip:777@b>", sipCallID: "y"))
+        await settled(phone.waitingCall != nil)
+        do {
+            try await phone.removeAccount(other.id)
+            XCTFail("Expected rejection")
+        } catch {
+            XCTAssertEqual(error as? PhoneError, .accountInUse)
+        }
+    }
+
+    func testShutdownRecordsBothCalls() async throws {
+        try await answerWaitingCall()
+        await phone.shutdown()
+        XCTAssertEqual(phone.history.count, 2)
+        XCTAssertNil(phone.waitingCall)
     }
 
     func testDoNotDisturbRejects() async throws {
@@ -339,5 +521,139 @@ struct SlowMicrophone: MicrophoneAccess {
 
     func testDiagnosticsContainNoCredentials() async throws {
         XCTAssertFalse(phone.diagnosticsReport.contains("secret"))
+    }
+
+    func testIncomingNamedFromMacContactsIsNotLinked() async throws {
+        phone.systemContacts = SystemContactDirectory([SystemContact(id: "cn-1", name: "Alice", numbers: [ContactNumber(value: "555")])])
+        incoming()
+        await settled(phone.activeCall?.contactName == "Alice")
+        XCTAssertNil(phone.activeCall?.contactID)
+        try await phone.decline()
+        sip.emit(.callPhase(handle: "in1", phase: .disconnected, code: 603, reason: "Decline", sipCallID: nil))
+        await settled(phone.history.count == 1)
+        XCTAssertNil(phone.history.first?.contactID, "System contacts never reach the database")
+        XCTAssertEqual(phone.history.first?.displayIdentity, "555")
+    }
+
+    func testLocalContactWinsOverMacContactsForLiveCalls() async throws {
+        try phone.save(Contact(name: "Alice (desk)", internalExtension: "555"))
+        phone.systemContacts = SystemContactDirectory([SystemContact(id: "cn-1", name: "Alice", numbers: [ContactNumber(value: "555")])])
+        incoming()
+        await settled(phone.activeCall?.contactName == "Alice (desk)")
+        XCTAssertEqual(phone.activeCall?.contactID, phone.contacts.first?.id)
+    }
+
+    func testOutgoingNamedFromMacContacts() async throws {
+        phone.systemContacts = SystemContactDirectory([SystemContact(id: "cn-1", name: "Bob", numbers: [ContactNumber(value: "102")])])
+        try await phone.dial("102")
+        XCTAssertEqual(phone.activeCall?.contactName, "Bob")
+        XCTAssertNil(phone.activeCall?.contactID)
+    }
+}
+
+final class FakeContactSource: SystemContactSource, @unchecked Sendable {
+    private let lock = NSLock()
+    private var state: SystemContactsAccess
+    private var answer: Bool
+    private var stored: [SystemContact]
+    private var requestCount = 0
+    private var fetchCount = 0
+
+    init(access: SystemContactsAccess, grants: Bool = true, contacts: [SystemContact] = []) {
+        state = access
+        answer = grants
+        stored = contacts
+    }
+
+    var requests: Int { lock.withLock { requestCount } }
+    var fetches: Int { lock.withLock { fetchCount } }
+    func set(_ contacts: [SystemContact]) { lock.withLock { stored = contacts } }
+    func revoke() { lock.withLock { state = .denied } }
+
+    func access() -> SystemContactsAccess { lock.withLock { state } }
+
+    func requestAccess() async -> Bool {
+        lock.withLock {
+            requestCount += 1
+            if state == .notDetermined { state = answer ? .granted : .denied }
+            return state == .granted
+        }
+    }
+
+    func fetch() async throws -> [SystemContact] {
+        lock.withLock {
+            fetchCount += 1
+            return stored
+        }
+    }
+}
+
+@MainActor final class SystemContactBookTests: XCTestCase {
+    private let alice = SystemContact(id: "cn-1", name: "Alice", numbers: [ContactNumber(value: "+380 50 123 45 67")])
+
+    func testDeniedAccessLeavesLookupsOff() async {
+        let source = FakeContactSource(access: .notDetermined, grants: false, contacts: [alice])
+        let book = SystemContactBook(source: source, debounce: .zero)
+        var published: [Int] = []
+        book.onChange = { published.append($0.contacts.count) }
+        let enabled = await book.enable()
+        XCTAssertFalse(enabled)
+        XCTAssertFalse(book.isEnabled)
+        XCTAssertEqual(book.access, .denied)
+        XCTAssertTrue(book.directory.isEmpty)
+        XCTAssertEqual(source.fetches, 0, "Nothing is read without permission")
+        XCTAssertEqual(published, [0])
+    }
+
+    func testAlreadyDeniedDoesNotPromptAgain() async {
+        let source = FakeContactSource(access: .denied, contacts: [alice])
+        let book = SystemContactBook(source: source, debounce: .zero)
+        let enabled = await book.enable()
+        XCTAssertFalse(enabled)
+        XCTAssertEqual(source.requests, 0)
+    }
+
+    func testGrantedAccessLoadsAndDisableForgets() async {
+        let source = FakeContactSource(access: .notDetermined, contacts: [alice])
+        let book = SystemContactBook(source: source, debounce: .zero)
+        var latest: SystemContactDirectory?
+        book.onChange = { latest = $0 }
+        let enabled = await book.enable()
+        XCTAssertTrue(enabled)
+        XCTAssertEqual(source.requests, 1)
+        XCTAssertEqual(book.directory.match(CallerIdentity(parsing: "sip:0501234567@pbx"))?.name, "Alice")
+        XCTAssertEqual(latest?.contacts.count, 1)
+        book.disable()
+        XCTAssertFalse(book.isEnabled)
+        XCTAssertTrue(book.directory.isEmpty)
+        XCTAssertEqual(latest?.isEmpty, true)
+    }
+
+    func testReloadPicksUpAddressBookChanges() async {
+        let source = FakeContactSource(access: .granted, contacts: [alice])
+        let book = SystemContactBook(source: source, debounce: .zero)
+        await book.enable()
+        source.set([alice, SystemContact(id: "cn-2", name: "Bob", numbers: [ContactNumber(value: "102")])])
+        book.reload()
+        for _ in 0..<200 where book.directory.contacts.count != 2 { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(book.directory.match(CallerIdentity(parsing: "sip:102@pbx"))?.name, "Bob")
+    }
+
+    func testReloadWhileOffReadsNothing() async throws {
+        let source = FakeContactSource(access: .granted, contacts: [alice])
+        let book = SystemContactBook(source: source, debounce: .zero)
+        book.reload()
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(source.fetches, 0)
+        XCTAssertTrue(book.directory.isEmpty)
+    }
+
+    func testRevokedAccessAtLaunchStaysOff() async {
+        let source = FakeContactSource(access: .granted, contacts: [alice])
+        source.revoke()
+        let book = SystemContactBook(source: source, debounce: .zero)
+        let enabled = await book.enable()
+        XCTAssertFalse(enabled)
+        XCTAssertEqual(source.fetches, 0)
     }
 }

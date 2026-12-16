@@ -12,6 +12,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Delivered whether or not Openline was running, and with the main window
+    /// closed. Unlike `onOpenURL`, it doesn't need an open window to receive it.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls { AppModel.shared.openCallLink(url) }
+    }
+
     /// Closing the window must not end the SIP registration.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 

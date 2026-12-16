@@ -6,7 +6,7 @@
 swift test
 ```
 
-They cover validation, routing, the call state machine, dialing, number matching, CSV, reconnection, single-call policy, transfer state, persistence and Keychain. `FakeSIP` is a test double and exists only in the test target.
+They cover validation, routing, the call state machine, dialing, number matching, Mac Contacts lookup with a fake address book, CSV, reconnection, the call waiting policy, transfer state, persistence and Keychain. `FakeSIP` is a test double and exists only in the test target.
 
 ## Real SIP validation
 

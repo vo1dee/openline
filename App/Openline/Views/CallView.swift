@@ -22,10 +22,16 @@ struct CallView: View {
         .onChange(of: model.phone.activeCall?.state) { _, state in
             if let state { AccessibilityNotification.Announcement(String(localized: state.spokenName)).post() }
         }
+        .onChange(of: model.phone.waitingCall?.state == .incoming) { _, ringing in
+            if ringing { AccessibilityNotification.Announcement(String(localized: "Call waiting")).post() }
+        }
     }
 
     @ViewBuilder private func content(_ call: SIPCall) -> some View {
         VStack(spacing: 14) {
+            if let waiting = model.phone.waitingCall {
+                WaitingCallCard(call: waiting, current: call)
+            }
             header(call)
             Spacer(minLength: 0)
             if call.state == .incoming {
@@ -215,17 +221,12 @@ struct TransferSheet: View {
             TextField("Extension, number or SIP address", text: $destination)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(transfer)
-            let found = Array(model.phone.contacts.filter { $0.matches(search: destination) && $0.primaryTarget != nil }.prefix(4))
-            ForEach(found) { contact in
+            let found = model.dialSuggestions(for: destination, limit: 4)
+            ForEach(found) { suggestion in
                 Button {
-                    destination = contact.primaryTarget ?? ""
+                    destination = suggestion.target
                 } label: {
-                    HStack {
-                        Text(contact.name)
-                        Spacer()
-                        Text(contact.primaryTarget ?? "").foregroundStyle(.secondary)
-                    }
-                    .contentShape(Rectangle())
+                    SuggestionRow(suggestion: suggestion)
                 }
                 .buttonStyle(.plain)
             }
@@ -251,5 +252,60 @@ struct TransferSheet: View {
         let target = destination
         dismiss()
         model.perform { try await model.phone.transfer(to: target) }
+    }
+}
+
+/// The second call: ringing behind the current one, or held while the user talks.
+struct WaitingCallCard: View {
+    @Environment(AppModel.self) private var model
+    let call: SIPCall
+    let current: SIPCall
+
+    var body: some View {
+        let switching = model.phone.isSwitchingCalls
+        VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: call.state == .incoming ? "phone.arrow.down.left.fill" : "pause.circle.fill")
+                    .foregroundStyle(call.state == .incoming ? .green : .orange)
+                    .accessibilityHidden(true)
+                Text(call.state == .incoming ? "Call waiting" : call.state.title)
+                    .foregroundStyle(.secondary)
+                Text(model.displayName(call)).fontWeight(.semibold).lineLimit(1)
+                Spacer(minLength: 0)
+                if call.state != .incoming {
+                    Button {
+                        model.perform { try await model.phone.swapCalls() }
+                    } label: {
+                        Label("Swap", systemImage: "arrow.left.arrow.right")
+                    }
+                    .controlSize(.small)
+                    .disabled(switching || call.state != .held || !(current.state == .established || current.state == .held))
+                    .help("Hold this call and return to the other one")
+                }
+            }
+            .accessibilityElement(children: .combine)
+            if call.state == .incoming {
+                HStack(spacing: 6) {
+                    Button("Decline") { model.perform { try await model.phone.decline() } }
+                        .tint(.red)
+                    Button("End & Answer") {
+                        NSApp.activate()
+                        model.perform { try await model.phone.endAndAnswer() }
+                    }
+                    Button("Hold & Answer") {
+                        NSApp.activate()
+                        model.perform { try await model.phone.answer() }
+                    }
+                    .tint(.green)
+                    .disabled(!current.state.canHoldForWaitingCall || current.state == .resuming)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.small)
+                .disabled(switching)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity)
+        .background(.quaternary, in: .rect(cornerRadius: 10))
     }
 }

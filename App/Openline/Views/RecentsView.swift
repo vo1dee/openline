@@ -12,7 +12,7 @@ struct RecentsView: View {
 
     private var entries: [CallHistoryEntry] {
         model.phone.history.filter { entry in
-            filter.matches(entry) && (search.isEmpty || displayName(entry).localizedCaseInsensitiveContains(search)
+            filter.matches(entry) && (search.isEmpty || model.displayName(entry).localizedCaseInsensitiveContains(search)
                                       || entry.dialTarget.localizedCaseInsensitiveContains(search))
         }
     }
@@ -51,10 +51,6 @@ struct RecentsView: View {
         }
     }
 
-    private func displayName(_ entry: CallHistoryEntry) -> String {
-        model.contact(entry.contactID)?.name ?? entry.displayIdentity
-    }
-
     private func row(_ entry: CallHistoryEntry) -> some View {
         HStack(spacing: 10) {
             Image(systemName: symbol(entry))
@@ -62,7 +58,7 @@ struct RecentsView: View {
                 .frame(width: 18)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(displayName(entry))
+                Text(model.displayName(entry))
                     .fontWeight(entry.outcome == .missed ? .semibold : .regular)
                     .lineLimit(1)
                 HStack(spacing: 4) {
@@ -91,7 +87,7 @@ struct RecentsView: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(entry.dialTarget, forType: .string)
             }
-            if entry.contactID == nil {
+            if model.contact(for: entry) == nil {
                 Button("Add to Contacts") { model.addToContacts(entry) }
             }
             Divider()
