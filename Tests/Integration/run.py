@@ -133,6 +133,10 @@ def levels(a):
     return a.call().get("media", {})
 
 
+def waiting(a):
+    return a.status().get("waiting", {}).get("state")
+
+
 def main():
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(OUT)
@@ -194,20 +198,96 @@ def main():
         a.cmd("hangup")
         check("12 hangup ends both sides", wait(lambda: not a.call() and not b.call(), 6))
 
-        # Single-call policy.
+        # Call waiting. C calls B during A-B; B is A's contact "Alice Test".
         c = Agent("1003", 660)
         check("  register account C", registers(c, "1003", "test-1003"))
         connect(a, b, "1002")
         c.cmd("dial 1002")
-        wait(lambda: not c.call(), 12)
-        hist = c.status()["history"]
-        check("  third caller gets busy, live call untouched",
-              hist and hist[0]["outcome"] == "busy" and state(a) == "established" and state(b) == "established",
-              f"outcome={hist[0]['outcome'] if hist else None} status={hist[0]['status'] if hist else None}")
-        rejected = [h for h in b.status()["history"] if h["outcome"] == "missed"]
-        check("  rejected call logged as missed on B", len(rejected) == 1)
+        check("CW1 second call waits behind the first", wait(lambda: waiting(b) == "incoming", 10), str(waiting(b)))
+        check("  first call untouched while second rings",
+              state(a) == "established" and state(b) == "established" and b.call().get("contact") == "Alice Test")
+        check("  first call audio continues while second rings",
+              wait(lambda: levels(a).get("rxLevel", 0) > 0 and levels(b).get("rxLevel", 0) > 0, 4))
+        b.cmd("decline")
+        wait(lambda: not c.call(), 8)
+        check("CW2 declined waiting call leaves first call untouched",
+              state(a) == "established" and state(b) == "established" and waiting(b) is None and not a.call().get("remoteHold"))
+        check("  declined waiting call recorded", b.status()["history"][0]["outcome"] == "declined", b.status()["history"][0]["outcome"])
+        check("  audio on first call after decline",
+              wait(lambda: levels(a).get("rxLevel", 0) > 0 and levels(b).get("rxLevel", 0) > 0, 4))
+
+        c.cmd("dial 1002"); wait(lambda: waiting(b) == "incoming", 10)
+        c.cmd("hangup"); wait(lambda: waiting(b) is None and not c.call(), 8)
+        check("CW3 missed waiting call leaves first call untouched",
+              state(b) == "established" and b.status()["history"][0]["outcome"] == "missed", b.status()["history"][0]["outcome"])
+
+        # Hold and answer: A is held, C connected, audio only between B and C.
+        c.cmd("dial 1002"); wait(lambda: waiting(b) == "incoming", 10)
+        b.cmd("answer")
+        check("CW4 hold and answer connects the second call",
+              wait(lambda: state(b) == "established" and state(c) == "established" and waiting(b) == "held", 10),
+              f"B={state(b)} waiting={waiting(b)} C={state(c)}")
+        # Asterisk absorbs the hold rather than passing it to A, so A's side is
+        # checked by what it hears.
+        check("  audio both ways on the second call",
+              wait(lambda: levels(b).get("rxLevel", 0) > 0 and levels(c).get("rxLevel", 0) > 0, 5),
+              f"B rxLevel={levels(b).get('rxLevel')} C rxLevel={levels(c).get('rxLevel')}")
+        check("  held first caller hears nothing", wait(lambda: levels(a).get("rxLevel", 1) == 0, 4), f"A rxLevel={levels(a).get('rxLevel')}")
+
+        # A third concurrent caller is refused.
+        d = Agent("1006", 550)
+        check("  register account D", registers(d, "1006", "1006-1006"))
+        d.cmd("dial 1002")
+        wait(lambda: not d.call(), 12)
+        hist = d.status()["history"]
+        check("CW5 third concurrent caller gets busy, both calls untouched",
+              hist and hist[0]["outcome"] == "busy" and state(b) == "established" and waiting(b) == "held",
+              f"outcome={hist[0]['outcome'] if hist else None} B={state(b)} waiting={waiting(b)}")
+        check("  rejected call logged as missed on B", b.status()["history"][0]["outcome"] == "missed")
+        d.quit()
+
+        # Swap back to A, then to C again.
+        b.cmd("swap")
+        check("CW6 swap resumes the first call and holds the second",
+              wait(lambda: state(b) == "established" and b.call().get("contact") == "Alice Test" and waiting(b) == "held", 10),
+              f"B={state(b)} waiting={waiting(b)}")
+        check("  audio both ways on the resumed call",
+              wait(lambda: levels(a).get("rxLevel", 0) > 0 and levels(b).get("rxLevel", 0) > 0, 5),
+              f"A rxLevel={levels(a).get('rxLevel')} B rxLevel={levels(b).get('rxLevel')}")
+        check("  newly held caller hears nothing", wait(lambda: levels(c).get("rxLevel", 1) == 0, 4), f"C rxLevel={levels(c).get('rxLevel')}")
+        b.cmd("swap")
+        check("  swap again returns to the second call",
+              wait(lambda: state(b) == "established" and b.call().get("contact") == "" and waiting(b) == "held", 10)
+              and wait(lambda: levels(c).get("rxLevel", 0) > 0 and levels(a).get("rxLevel", 1) == 0, 5))
+
+        # Ending the active call leaves the held one, which resumes on request.
+        b.cmd("hangup")
+        check("CW7 held call remains after the other ends",
+              wait(lambda: not c.call() and state(b) == "held" and waiting(b) is None, 8), f"B={state(b)} waiting={waiting(b)}")
+        b.cmd("hold off")
+        check("  held call resumes with audio",
+              wait(lambda: state(b) == "established", 6) and wait(lambda: levels(a).get("rxLevel", 0) > 0 and levels(b).get("rxLevel", 0) > 0, 5),
+              f"A rxLevel={levels(a).get('rxLevel')} B rxLevel={levels(b).get('rxLevel')}")
+        hang(a, b)
+        # History is newest first by start time, so take each caller's latest entry.
+        hist = b.status()["history"]
+        recent = [next((h for h in hist if h["target"] == t), None) for t in ("1001", "1003")]
+        check("CW8 both calls recorded as answered with duration",
+              all(h and h["outcome"] == "answered" and h["duration"] > 0 for h in recent),
+              str([(h["target"], h["outcome"], round(h["duration"], 1)) for h in recent if h]))
+
+        # End and answer.
+        connect(a, b, "1002")
+        c.cmd("dial 1002"); wait(lambda: waiting(b) == "incoming", 10)
+        b.cmd("endanswer")
+        check("CW9 end and answer ends the first call and connects the second",
+              wait(lambda: not a.call() and state(b) == "established" and state(c) == "established" and waiting(b) is None, 10),
+              f"A={state(a)} B={state(b)} C={state(c)} waiting={waiting(b)}")
+        check("  audio on the answered call", wait(lambda: levels(b).get("rxLevel", 0) > 0 and levels(c).get("rxLevel", 0) > 0, 5))
+        hang(b, c)
 
         # 11: blind transfer. A hands B to C through a real REFER.
+        connect(a, b, "1002")
         a.cmd("transfer 1003")
         check("11 transfer reaches destination", wait(lambda: state(c) == "incoming", 12), state(c))
         c.cmd("answer")
@@ -349,6 +429,9 @@ def main():
         powers_b, secs_b = dominant_tone(os.path.join(OUT, "1002/1002-received.wav"), [440, 880])
         check("6 A's recording contains B's 880 Hz tone", powers_a[880] > 10 * powers_a[440], f"{secs_a:.1f}s voiced")
         check("6 B's recording contains A's 440 Hz tone", powers_b[440] > 10 * powers_b[880], f"{secs_b:.1f}s voiced")
+        # C first heard audio as B's waiting call: B's tone, not A's.
+        powers_c, secs_c = dominant_tone(os.path.join(OUT, "1003/1003-received.wav"), [440, 880])
+        check("CW C's recording contains B's 880 Hz tone", powers_c[880] > 10 * powers_c[440], f"{secs_c:.1f}s voiced")
     finally:
         for agent in (a, b, c):
             if agent:

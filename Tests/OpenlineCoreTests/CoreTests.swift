@@ -215,10 +215,23 @@ final class CallStateMachineTests: XCTestCase {
         XCTAssertEqual(classify(.outgoing, code: 404), .failed)
     }
 
-    func testSingleCallPolicy() {
-        XCTAssertEqual(IncomingCallDecision.decide(hasLiveCall: false, doNotDisturb: false), .present)
-        XCTAssertEqual(IncomingCallDecision.decide(hasLiveCall: true, doNotDisturb: false), .rejectBusy)
-        XCTAssertEqual(IncomingCallDecision.decide(hasLiveCall: false, doNotDisturb: true), .rejectDoNotDisturb)
+    func testCallWaitingPolicy() {
+        func decide(_ current: CallState?, second: Bool = false, dnd: Bool = false) -> IncomingCallDecision {
+            IncomingCallDecision.decide(current: current, hasSecondCall: second, doNotDisturb: dnd)
+        }
+        XCTAssertEqual(decide(nil), .present)
+        XCTAssertEqual(decide(.ended), .present)
+        XCTAssertEqual(decide(nil, dnd: true), .rejectDoNotDisturb)
+        // One connected call: the new one waits.
+        XCTAssertEqual(decide(.established), .presentWaiting)
+        XCTAssertEqual(decide(.held), .presentWaiting)
+        XCTAssertEqual(decide(.established, dnd: true), .rejectDoNotDisturb)
+        // Never more than two calls.
+        XCTAssertEqual(decide(.established, second: true), .rejectBusy)
+        // A call that can't be held can't have a call waiting behind it.
+        for state: CallState in [.incoming, .outgoing, .connecting, .remoteRinging, .transferring, .ending] {
+            XCTAssertEqual(decide(state), .rejectBusy, "\(state)")
+        }
         XCTAssertEqual(IncomingCallDecision.busyHere, 486)
     }
 

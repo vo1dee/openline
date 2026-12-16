@@ -563,11 +563,20 @@ void CallImpl::routeAudio() {
         pj::AudioMedia audio = getAudioMedia((int)media.index);
         pj::AudioMedia *mic = core.micSource();
         pj::AudioMedia *speaker = core.speakerSink();
-        if (speaker) audio.startTransmit(*speaker);
+        bool localHold = media.status == PJSUA_CALL_MEDIA_LOCAL_HOLD;
+        // A held call stays off the speaker, so with two calls only the active
+        // one is heard even if the far end keeps sending.
+        if (speaker) {
+            if (localHold) {
+                audio.stopTransmit(*speaker);
+            } else {
+                audio.startTransmit(*speaker);
+            }
+        }
         if (mic) {
             // A sendonly hold keeps the stream running, so the microphone must
             // be cut here or the held party would keep hearing the room.
-            bool silent = muted || media.status == PJSUA_CALL_MEDIA_LOCAL_HOLD;
+            bool silent = muted || localHold;
             if (silent) {
                 mic->stopTransmit(audio);
             } else {

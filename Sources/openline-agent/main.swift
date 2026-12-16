@@ -38,6 +38,11 @@ func reply(_ object: [String: Any]) {
         }
         result["call"] = info
     }
+    if let call = phone.waitingCall {
+        result["waiting"] = ["state": String(describing: call.state), "direction": call.direction.rawValue,
+                             "remote": call.remote.label, "contact": call.contactName ?? ""] as [String: Any]
+    }
+    result["switching"] = phone.isSwitchingCalls
     result["dtmf"] = phone.receivedDTMF
     result["history"] = phone.history.map {
         ["target": $0.dialTarget, "identity": $0.displayIdentity, "direction": $0.direction.rawValue,
@@ -96,6 +101,8 @@ func reply(_ object: [String: Any]) {
             case "codecs": try phone.updateSettings { $0.codecOrder = rest.split(separator: " ").map(String.init) }
             case "dial": try await phone.dial(rest)
             case "answer": try await phone.answer()
+            case "endanswer": try await phone.endAndAnswer()
+            case "swap": try await phone.swapCalls()
             case "decline": try await phone.decline()
             case "hangup": try await phone.hangup()
             case "mute": try await phone.setMuted(rest == "on")

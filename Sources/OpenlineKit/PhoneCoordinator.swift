@@ -30,13 +30,16 @@ public protocol MicrophoneAccess: Sendable {
 }
 
 /// Owns the SIP engine's lifetime and every policy above it: restoring accounts,
-/// the single-call rule, reconnection and call history. It is independent of any
+/// the two-call rule, reconnection and call history. It is independent of any
 /// window, which is what keeps calls arriving while only the menu bar icon exists.
 @MainActor @Observable public final class PhoneCoordinator {
     public private(set) var accounts: [SIPAccount] = []
     public private(set) var registration: [UUID: AccountRegistrationState] = [:]
     public private(set) var lastRegistrationResponse: [UUID: String] = [:]
     public private(set) var activeCall: SIPCall?
+    /// The second of at most two calls: an incoming call ringing behind
+    /// `activeCall`, or a call on hold while the user talks on `activeCall`.
+    public private(set) var waitingCall: SIPCall?
     public private(set) var contacts: [Contact] = []
     public private(set) var history: [CallHistoryEntry] = []
     public private(set) var settings = ApplicationSettings()
@@ -63,13 +66,25 @@ public protocol MicrophoneAccess: Sendable {
 
     private var calls: [String: SIPCall] = [:]
     private var activeHandle: String?
+    private var waitingHandle: String?
     private var answeringHandle: String?
+    /// What to do once the active call's hold is confirmed. Switching waits for
+    /// it, so the microphone never reaches two parties at once.
+    private var afterHold: AfterHold?
     private var earlyEvents: [String: [SIPEvent]] = [:]
     private var attempts: [UUID: Int] = [:]
     private var retries: [UUID: Task<Void, Never>] = [:]
     private var eventTask: Task<Void, Never>?
     private var transferTimeout: Task<Void, Never>?
     private var loadedAccounts: Set<UUID> = []
+
+    private enum AfterHold: Equatable {
+        case answer(String)
+        case resume(String)
+    }
+
+    /// A softer ring, because it plays over a call in progress.
+    private static let waitingRingVolume = 0.3
 
     public init(sip: any SIPService, database: AppDatabase, credentials: any CredentialStore,
                 ringer: (any Ringing)? = nil, microphone: (any MicrophoneAccess)? = nil,
@@ -132,18 +147,27 @@ public protocol MicrophoneAccess: Sendable {
         ringer?.stopRinging()
         await sip.shutdown()
         // Calls torn down by the engine report nothing further: record them here.
+        // The second call goes first, so it is not promoted as the first one ends.
+        if let waitingHandle { finish(handle: waitingHandle, code: 0, reason: "Application quit") }
         for handle in Array(calls.keys) { finish(handle: handle, code: 0, reason: "Application quit") }
         eventTask?.cancel()
         isRunning = false
     }
 
-    public var hasLiveCall: Bool { activeCall?.state.isLive ?? false }
+    public var hasLiveCall: Bool { activeCall?.state.isLive ?? false || waitingCall != nil }
+
+    /// A hold-and-answer or swap is waiting for the active call's hold to be confirmed.
+    public var isSwitchingCalls: Bool { afterHold != nil }
+
+    private func usesAccount(_ id: UUID) -> Bool {
+        hasLiveCall && (activeCall?.accountID == id || waitingCall?.accountID == id)
+    }
 
     // MARK: Accounts
 
     /// `password` nil keeps the stored secret. Rejected while the account is in a call.
     public func saveAccount(_ account: SIPAccount, password: String?, turnPassword: String? = nil) async throws {
-        if activeCall?.accountID == account.id, hasLiveCall { throw PhoneError.accountInUse }
+        if usesAccount(account.id) { throw PhoneError.accountInUse }
         var saved = account
         if let password { try credentials.setPassword(password, for: saved.credentialReference) }
         if let turnPassword { try credentials.setPassword(turnPassword, for: turnReference(saved)) }
@@ -171,7 +195,7 @@ public protocol MicrophoneAccess: Sendable {
     }
 
     public func removeAccount(_ id: UUID) async throws {
-        if activeCall?.accountID == id, hasLiveCall { throw PhoneError.accountInUse }
+        if usesAccount(id) { throw PhoneError.accountInUse }
         guard let account = accounts.first(where: { $0.id == id }) else { return }
         await cancelRetry(id)
         if loadedAccounts.remove(id) != nil { try await sip.removeAccount(id) }
@@ -323,7 +347,10 @@ public protocol MicrophoneAccess: Sendable {
         }
     }
 
+    /// Answers the ringing call. A call waiting behind another is answered after
+    /// the other is put on hold.
     public func answer() async throws {
+        if waitingCall?.state == .incoming { return try await answerWaiting(endingCurrent: false) }
         guard var call = activeCall, call.state == .incoming, let handle = activeHandle else { return }
         // The call stays incoming until the engine reports otherwise, so a double
         // click or the notification action must not answer it a second time.
@@ -340,7 +367,132 @@ public protocol MicrophoneAccess: Sendable {
         try await perform { try await self.sip.answer(handle: handle) }
     }
 
+    /// Ends the current call and answers the one waiting.
+    public func endAndAnswer() async throws {
+        guard waitingCall?.state == .incoming else { return }
+        try await answerWaiting(endingCurrent: true)
+    }
+
+    private func answerWaiting(endingCurrent: Bool) async throws {
+        guard let handle = waitingHandle, calls[handle]?.state == .incoming, answeringHandle != handle,
+              afterHold == nil else { return }
+        answeringHandle = handle
+        defer { answeringHandle = nil }
+        ringer?.stopRinging()
+        if let microphone, !(await microphone.ensureAccess()) {
+            if var call = calls[handle] {
+                call.endedLocally = true
+                update(call, handle: handle)
+            }
+            try? await sip.hangup(handle: handle, statusCode: 480)
+            throw recordError(.microphoneDenied)
+        }
+        // The caller may have given up during the permission check.
+        guard waitingHandle == handle, calls[handle]?.state == .incoming,
+              let current = activeHandle, var currentCall = calls[current] else { return }
+        if endingCurrent {
+            currentCall.endedLocally = true
+            currentCall.apply(.hangupRequested)
+            calls[current] = currentCall
+            // Roles change first, so the ending call is not mistaken for the last one.
+            swapRoles()
+            try await perform { try await self.sip.hangup(handle: current, statusCode: 0) }
+            try await perform { try await self.sip.answer(handle: handle) }
+            return
+        }
+        switch currentCall.state {
+        case .held:
+            try await connectWaiting(handle)
+        case .holding:
+            afterHold = .answer(handle)
+        case .established:
+            afterHold = .answer(handle)
+            do {
+                try await setHold(true)
+            } catch {
+                abandonAfterHold()
+                throw error
+            }
+        default:
+            ringWaiting()
+        }
+    }
+
+    private func connectWaiting(_ handle: String) async throws {
+        afterHold = nil
+        swapRoles()
+        try await perform { try await self.sip.answer(handle: handle) }
+    }
+
+    /// Puts the active call on hold and resumes the held one.
+    public func swapCalls() async throws {
+        guard let current = activeHandle, let other = waitingHandle, afterHold == nil,
+              let active = calls[current], calls[other]?.state == .held else { return }
+        switch active.state {
+        case .held:
+            swapRoles()
+            try await setHold(false)
+        case .holding:
+            afterHold = .resume(other)
+        case .established:
+            afterHold = .resume(other)
+            do {
+                try await setHold(true)
+            } catch {
+                abandonAfterHold()
+                throw error
+            }
+        default: return
+        }
+    }
+
+    /// Roles change at once, so a repeated media report can't switch twice.
+    private func runAfterHold() {
+        guard let pending = afterHold else { return }
+        afterHold = nil
+        switch pending {
+        case .answer(let handle):
+            guard waitingHandle == handle, calls[handle]?.state == .incoming else { return }
+            swapRoles()
+            let sip = self.sip
+            Task { [weak self] in try? await self?.perform { try await sip.answer(handle: handle) } }
+        case .resume(let handle):
+            guard waitingHandle == handle, calls[handle]?.state == .held else { return }
+            swapRoles()
+            Task { [weak self] in try? await self?.setHold(false) }
+        }
+    }
+
+    /// The hold that a switch was waiting for failed: the active call carries on
+    /// and a waiting caller keeps ringing.
+    private func abandonAfterHold() {
+        guard afterHold != nil else { return }
+        afterHold = nil
+        ringWaiting()
+    }
+
+    private func ringWaiting() {
+        guard let waitingHandle, calls[waitingHandle]?.state == .incoming else { return }
+        ringer?.startRinging(settings.ringtone, volume: settings.ringtoneVolume * Self.waitingRingVolume)
+    }
+
+    private func swapRoles() {
+        swap(&activeHandle, &waitingHandle)
+        waitingCall = waitingHandle.flatMap { calls[$0] }
+        publish(activeHandle.flatMap { calls[$0] })
+    }
+
+    /// Declines the ringing call; a call waiting behind another leaves that one untouched.
     public func decline() async throws {
+        if let handle = waitingHandle, var call = calls[handle], call.state == .incoming {
+            guard answeringHandle != handle, afterHold != .answer(handle) else { return }
+            ringer?.stopRinging()
+            call.endedLocally = true
+            call.apply(.hangupRequested)
+            update(call, handle: handle)
+            try await perform { try await self.sip.hangup(handle: handle, statusCode: 603) }
+            return
+        }
         guard var call = activeCall, call.state == .incoming, let handle = activeHandle,
               answeringHandle != handle else { return }
         ringer?.stopRinging()
@@ -380,6 +532,7 @@ public protocol MicrophoneAccess: Sendable {
                 latest.apply(hold ? .holdRejected : .resumeRejected)
                 update(latest, handle: handle)
             }
+            if hold, handle == activeHandle { abandonAfterHold() }
             throw error
         }
     }
@@ -463,7 +616,11 @@ public protocol MicrophoneAccess: Sendable {
             callMedia(&call, handle: handle, phase: phase)
         case let .reinviteFailed(handle, code, reason):
             guard var call = calls[handle] else { return }
-            if call.apply(.holdRejected) || call.apply(.resumeRejected) {
+            if call.apply(.holdRejected) {
+                call.failureReason = "\(code) \(reason)"
+                update(call, handle: handle)
+                if handle == activeHandle { abandonAfterHold() }
+            } else if call.apply(.resumeRejected) {
                 call.failureReason = "\(code) \(reason)"
                 update(call, handle: handle)
             }
@@ -519,12 +676,21 @@ public protocol MicrophoneAccess: Sendable {
         identify(&call, as: identity)
         call.apply(.received)
         let sip = self.sip
-        switch IncomingCallDecision.decide(hasLiveCall: hasLiveCall, doNotDisturb: settings.doNotDisturb) {
+        let current = activeHandle.flatMap { calls[$0] }?.state ?? activeCall?.state
+        switch IncomingCallDecision.decide(current: current, hasSecondCall: waitingHandle != nil,
+                                           doNotDisturb: settings.doNotDisturb) {
         case .present:
             calls[handle] = call
             activeHandle = handle
             publish(call)
             ringer?.startRinging(settings.ringtone, volume: settings.ringtoneVolume)
+            presenter?.incomingCallBegan(call)
+            Task { try? await sip.sendRinging(handle: handle) }
+        case .presentWaiting:
+            calls[handle] = call
+            waitingHandle = handle
+            waitingCall = call
+            ringWaiting()
             presenter?.incomingCallBegan(call)
             Task { try? await sip.sendRinging(handle: handle) }
         case .rejectBusy, .rejectDoNotDisturb:
@@ -586,6 +752,7 @@ public protocol MicrophoneAccess: Sendable {
         case .none, .error: break
         }
         update(call, handle: handle)
+        if call.state == .held, handle == activeHandle { runAfterHold() }
     }
 
     private func transferStatus(handle: String, code: Int, reason: String, final: Bool) {
@@ -624,6 +791,17 @@ public protocol MicrophoneAccess: Sendable {
         }
         call.endedAt = Date()
         call.apply(.disconnected(answered: answered))
+        if handle == waitingHandle {
+            waitingHandle = nil
+            waitingCall = nil
+            if afterHold == .answer(handle) || afterHold == .resume(handle) { afterHold = nil }
+            if call.direction == .incoming, !answered {
+                ringer?.stopRinging()
+                presenter?.incomingCallResolved(call, missed: !call.endedLocally)
+            }
+            record(call)
+            return
+        }
         if handle == activeHandle {
             activeHandle = nil
             ringer?.stopRinging()
@@ -631,19 +809,48 @@ public protocol MicrophoneAccess: Sendable {
             if call.direction == .incoming, !answered {
                 presenter?.incomingCallResolved(call, missed: !call.endedLocally)
             }
+            if let next = waitingHandle {
+                record(call)
+                promote(next)
+                return
+            }
         }
         finalize(call)
     }
 
-    private func finalize(_ call: SIPCall) {
-        if let entry = CallHistoryEntry(call: call) {
-            do {
-                try database.record(entry)
-                history = try database.history()
-            } catch {
-                engineFailure = error.localizedDescription
+    /// The first call ended, so the second becomes the one shown. A held call
+    /// stays held until the user resumes it, unless a swap to it was under way.
+    private func promote(_ handle: String) {
+        let pending = afterHold
+        afterHold = nil
+        waitingHandle = nil
+        waitingCall = nil
+        activeHandle = handle
+        guard let call = calls[handle] else { return publish(nil) }
+        publish(call)
+        if call.state == .incoming {
+            if pending == .answer(handle) {
+                Task { [weak self] in try? await self?.answer() }
+            } else {
+                ringer?.startRinging(settings.ringtone, volume: settings.ringtoneVolume)
             }
+        } else if pending == .resume(handle) {
+            Task { [weak self] in try? await self?.setHold(false) }
         }
+    }
+
+    private func record(_ call: SIPCall) {
+        guard let entry = CallHistoryEntry(call: call) else { return }
+        do {
+            try database.record(entry)
+            history = try database.history()
+        } catch {
+            engineFailure = error.localizedDescription
+        }
+    }
+
+    private func finalize(_ call: SIPCall) {
+        record(call)
         guard !call.rejectedByPolicy else { return }
         publish(call)
         let linger = endedCallLinger
@@ -658,7 +865,11 @@ public protocol MicrophoneAccess: Sendable {
 
     private func update(_ call: SIPCall, handle: String) {
         calls[handle] = call
-        if handle == activeHandle { publish(call) }
+        if handle == activeHandle {
+            publish(call)
+        } else if handle == waitingHandle {
+            waitingCall = call
+        }
     }
 
     private func publish(_ call: SIPCall?) {
@@ -743,6 +954,7 @@ public protocol MicrophoneAccess: Sendable {
                 lines.append("  RTP: tx \(media.txPackets) rx \(media.rxPackets) lost \(media.rxLost) jitter \(media.rxJitterMsec)ms rtt \(media.rttMsec)ms")
             }
         }
+        if let call = waitingCall { lines.append("Second call state: \(call.state)") }
         lines.append("Audio devices: \(audioDevices.map(\.name).joined(separator: ", "))")
         lines.append("Codecs: \(settings.codecOrder.joined(separator: ", "))")
         return DiagnosticsSanitizer.sanitize(lines.joined(separator: "\n"))
