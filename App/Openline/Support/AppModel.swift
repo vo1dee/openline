@@ -116,6 +116,18 @@ enum AppSection: String, CaseIterable, Hashable {
         dialerFocusRequest += 1
     }
 
+    /// A `tel:`, `sip:` or `sips:` link only fills the dialer. It never dials,
+    /// because any web page can open one. Malformed links are ignored.
+    func openCallLink(_ url: URL) {
+        guard let target = CallLink.dialTarget(for: url) else { return }
+        dialText = target
+        section = .keypad
+        // A live call keeps the focus. The number waits in the Keypad.
+        guard !phone.hasLiveCall else { return }
+        openMainWindow()
+        dialerFocusRequest += 1
+    }
+
     func focusSearch() {
         if section == .keypad { dialerFocusRequest += 1 } else { searchFocusRequest += 1 }
     }

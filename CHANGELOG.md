@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+Openline opens `tel:`, `sip:` and `sips:` links from browsers, Mail and other apps. A link fills in the Keypad and never dials on its own. Settings > General can make Openline the default app for these links.
+
 ## 1.1.0 (2026-11-02)
 
 The main window now has a Settings button in its toolbar and an Add Account button in the sidebar.

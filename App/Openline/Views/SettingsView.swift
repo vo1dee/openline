@@ -211,8 +211,48 @@ struct GeneralSettings: View {
                     ForEach(AppearancePreference.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
             }
+            CallingAppSection()
         }
         .formStyle(.grouped)
+    }
+}
+
+struct CallingAppSection: View {
+    @State private var currentName: String?
+    @State private var isOpenline = false
+    @State private var failure: String?
+
+    var body: some View {
+        Section {
+            LabeledContent("Phone Links Open In") {
+                if let currentName { Text(verbatim: currentName) } else { Text("No app") }
+            }
+            Button("Make Openline the Default for Calls", action: makeDefault)
+                .disabled(isOpenline)
+            if let failure {
+                Text(verbatim: failure).font(.caption).foregroundStyle(.red)
+            }
+            Text("Phone and SIP links from other apps fill in the Keypad. Openline never dials a link until you click Call.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .task { refresh() }
+    }
+
+    private func refresh() {
+        currentName = DefaultCallingApp.currentName
+        isOpenline = DefaultCallingApp.isOpenline
+    }
+
+    private func makeDefault() {
+        Task {
+            do {
+                failure = nil
+                try await DefaultCallingApp.makeOpenline()
+            } catch {
+                failure = error.localizedDescription
+            }
+            refresh()
+        }
     }
 }
 

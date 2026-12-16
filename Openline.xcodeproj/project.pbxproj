@@ -41,6 +41,7 @@
 
 /* Begin PBXFileReference section */
 		0F6BF9530D1C0B22F6132BA2 /* ContactsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsView.swift; sourceTree = "<group>"; };
+		14982275BF7E87B39AC9E322 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		34525DA931C1CD6816D1CEEF /* CallPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPanelController.swift; sourceTree = "<group>"; };
 		35F63F48D1720F5176FDCC40 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		4085C0770FAB4159B5E86493 /* CallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallView.swift; sourceTree = "<group>"; };
@@ -149,6 +150,7 @@
 		B8AC12ED76E19B7CD55BDD8A /* Openline */ = {
 			isa = PBXGroup;
 			children = (
+				14982275BF7E87B39AC9E322 /* Info.plist */,
 				975EA361DA5EF7DF8CA0320E /* Openline.entitlements */,
 				EBAFA48644E22519FE343B29 /* OpenlineApp.swift */,
 				B160F56491F7A90809A54BCF /* Resources */,
@@ -314,6 +316,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Openline/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Openline;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Openline contributors. GPL-3.0-or-later.";
@@ -401,6 +404,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Openline/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Openline;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Openline contributors. GPL-3.0-or-later.";

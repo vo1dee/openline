@@ -12,6 +12,7 @@ Nothing here should be assumed to work until checked.
 - **A TLS certificate that chains to a trusted CA.** TLS calls were tested with verification off, and refusal of an untrusted certificate with it on.
 - **The visual design.** The UI was exercised by XCUITest, but no person or screenshot has reviewed layout, Dark Mode, Liquid Glass, or VoiceOver. Contacts, Recents, Settings and CSV import have unit tests below the views only.
 - **Launch at Login, notifications, and other PBXs than Asterisk 20.**
+- **Make Openline the Default for Calls.** The button uses `NSWorkspace.setDefaultApplication(at:toOpenURLsWithScheme:)`, which macOS allows for sandboxed apps, but it hasn't been pressed on a test Mac. Opening links was checked with `open -a`, with the app not running, running, and with its window closed, but not during a live call.
 - **Typing letters in UI tests.** XCUITest drops letters on the non-Latin layout used for testing, so UI test accounts use digits.
 
 ## Behaviour
