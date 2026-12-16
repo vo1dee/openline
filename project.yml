@@ -22,6 +22,19 @@ targets:
     platform: macOS
     sources:
       - path: App/Openline
+    info:
+      # Merged with the keys Xcode generates from INFOPLIST_KEY_ settings.
+      path: App/Openline/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleURLName: org.openline.softphone.tel
+            CFBundleURLSchemes: [tel]
+            CFBundleTypeRole: Viewer
+          - CFBundleURLName: org.openline.softphone.sip
+            CFBundleURLSchemes: [sip, sips]
+            CFBundleTypeRole: Viewer
     entitlements:
       path: App/Openline/Openline.entitlements
       properties:

@@ -42,11 +42,11 @@
 
 /* Begin PBXFileReference section */
 		0F6BF9530D1C0B22F6132BA2 /* ContactsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsView.swift; sourceTree = "<group>"; };
+		14982275BF7E87B39AC9E322 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		22741A3E5DA889CA0B46641E /* MacContacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacContacts.swift; sourceTree = "<group>"; };
 		34525DA931C1CD6816D1CEEF /* CallPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPanelController.swift; sourceTree = "<group>"; };
 		35F63F48D1720F5176FDCC40 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		4085C0770FAB4159B5E86493 /* CallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallView.swift; sourceTree = "<group>"; };
-		440DC220966686D127BC4A00 /* agent-ac9e9a4a00e0d4ed3 */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "agent-ac9e9a4a00e0d4ed3"; path = .; sourceTree = SOURCE_ROOT; };
 		4FDC74490A41B0BC1F24CC3C /* Openline.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Openline.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		61C8515D86EBB03232DA3C60 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		673FAF8CD4FD2445B134A782 /* SmokeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmokeUITests.swift; sourceTree = "<group>"; };
@@ -62,6 +62,7 @@
 		EBAFA48644E22519FE343B29 /* OpenlineApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenlineApp.swift; sourceTree = "<group>"; };
 		EF25A7CE2A48CC4048947106 /* RecentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentsView.swift; sourceTree = "<group>"; };
 		FA8C2ABFABE2C2C923CAE54B /* SystemServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemServices.swift; sourceTree = "<group>"; };
+		FDEBECBDC68B51B2F9519785 /* SIP */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SIP; path = .; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -126,7 +127,7 @@
 		B032CC3556963818E4FDDF17 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				440DC220966686D127BC4A00 /* agent-ac9e9a4a00e0d4ed3 */,
+				FDEBECBDC68B51B2F9519785 /* SIP */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -152,6 +153,7 @@
 		B8AC12ED76E19B7CD55BDD8A /* Openline */ = {
 			isa = PBXGroup;
 			children = (
+				14982275BF7E87B39AC9E322 /* Info.plist */,
 				975EA361DA5EF7DF8CA0320E /* Openline.entitlements */,
 				EBAFA48644E22519FE343B29 /* OpenlineApp.swift */,
 				B160F56491F7A90809A54BCF /* Resources */,
@@ -318,6 +320,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Openline/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Openline;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSContactsUsageDescription = "Openline reads names and phone numbers from Contacts to show who is calling and to find numbers as you dial. Your contacts never leave your Mac.";
@@ -406,6 +409,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Openline/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Openline;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSContactsUsageDescription = "Openline reads names and phone numbers from Contacts to show who is calling and to find numbers as you dial. Your contacts never leave your Mac.";

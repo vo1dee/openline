@@ -395,6 +395,9 @@
     "Make Default" : {
 
     },
+    "Make Openline the Default for Calls" : {
+
+    },
     "Mark a contact as a favorite to call it from here." : {
 
     },
@@ -441,6 +444,9 @@
 
     },
     "No accounts enabled" : {
+
+    },
+    "No app" : {
 
     },
     "No response yet" : {
@@ -510,6 +516,12 @@
 
     },
     "Password unavailable in Keychain" : {
+
+    },
+    "Phone Links Open In" : {
+
+    },
+    "Phone and SIP links from other apps fill in the Keypad. Openline never dials a link until you click Call." : {
 
     },
     "Pound" : {

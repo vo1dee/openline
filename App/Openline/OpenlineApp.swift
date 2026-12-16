@@ -19,6 +19,8 @@ struct OpenlineApp: App {
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.presented)
         .commands { OpenlineCommands(model: model) }
+        // Links go to AppDelegate, which decides whether to show the window.
+        .handlesExternalEvents(matching: [])
 
         Settings {
             SettingsView()

@@ -346,3 +346,28 @@ extension AppModel: CallNotifierDelegate {
 
     func notificationOpened() { openMainWindow() }
 }
+
+/// Which app macOS opens for `tel:`, `sip:` and `sips:` links. Changing it goes
+/// through Launch Services, which works inside the sandbox.
+@MainActor enum DefaultCallingApp {
+    private static func handler(for scheme: String) -> URL? {
+        URL(string: "\(scheme):").flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) }
+    }
+
+    /// The `tel:` handler's name, which is what other apps call through.
+    static var currentName: String? {
+        handler(for: "tel").map { FileManager.default.displayName(atPath: $0.path) }
+    }
+
+    static var isOpenline: Bool {
+        CallLink.schemes.allSatisfy { scheme in
+            handler(for: scheme).flatMap { Bundle(url: $0)?.bundleIdentifier } == Bundle.main.bundleIdentifier
+        }
+    }
+
+    static func makeOpenline() async throws {
+        for scheme in CallLink.schemes.sorted() {
+            try await NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: scheme)
+        }
+    }
+}

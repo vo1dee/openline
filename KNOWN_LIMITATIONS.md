@@ -13,6 +13,7 @@ Nothing here should be assumed to work until checked.
 - **The visual design.** The UI was exercised by XCUITest, but no person or screenshot has reviewed layout, Dark Mode, Liquid Glass, or VoiceOver. Contacts, Recents, Settings and CSV import have unit tests below the views only.
 - **Launch at Login, notifications, and other PBXs than Asterisk 20.**
 - **Mac Contacts lookup in the running app.** Matching, the number index and the setting's handling of a refusal have unit tests with a fake address book. The real permission prompt, reading a real address book, and refreshing when it changes have not been checked.
+- **Make Openline the Default for Calls.** The button uses `NSWorkspace.setDefaultApplication(at:toOpenURLsWithScheme:)`, which macOS allows for sandboxed apps, but it hasn't been pressed on a test Mac. Opening links was checked with `open -a`, with the app not running, running, and with its window closed, but not during a live call.
 - **Typing letters in UI tests.** XCUITest drops letters on the non-Latin layout used for testing, so UI test accounts use digits.
 
 ## Behaviour

@@ -4,6 +4,7 @@
 
 - Recents and the menu bar's Recent Calls show a contact's name for calls made before the contact was saved (#21).
 - An opt-in setting, Look Up Names in Mac Contacts, names callers and recent calls from the Contacts app and adds its people to keypad and transfer search. Openline's own contacts win when both match; nothing is copied or stored (#8).
+- Openline opens `tel:`, `sip:` and `sips:` links from browsers, Mail and other apps. A link fills in the Keypad and never dials on its own. Settings > General can make Openline the default app for these links (#7).
 
 ## 1.1.0 (2026-11-02)
 

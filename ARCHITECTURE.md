@@ -32,6 +32,10 @@ The address of record uses the SIP domain. When the registrar differs from the d
 
 PJSIP's own retry is off (`retryIntervalSec = 0`). `PhoneCoordinator` retries with `ReconnectPolicy`: exponential from 5 s to 300 s with ±20% jitter. Credential, 403, 404 and TLS failures are never retried. Network changes and wake call `handleIpChange`, and restart backoff only for accounts in a retryable failure.
 
+## Links
+
+`tel:`, `sip:` and `sips:` are registered in `project.yml`. `AppDelegate.application(_:open:)` receives them, including at launch and with every window closed; the main window scene opts out of external events so SwiftUI doesn't show it for a link that is then rejected. `CallLink` in `OpenlineCore` turns a link into dialer text or rejects it, and `AppModel.openCallLink` only fills the Keypad.
+
 ## Why the call UI is an AppKit panel
 
 SwiftUI scenes need an environment action to open and may be restored as closed. `CallPanelController` shows an `NSPanel` from any state, including with every other window closed.
