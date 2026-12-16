@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-12-16)
 
 - Recents and the menu bar's Recent Calls show a contact's name for calls made before the contact was saved (#21).
 - An opt-in setting, Look Up Names in Mac Contacts, names callers and recent calls from the Contacts app and adds its people to keypad and transfer search. Openline's own contacts win when both match; nothing is copied or stored (#8).
