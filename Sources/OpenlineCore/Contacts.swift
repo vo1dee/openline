@@ -75,6 +75,14 @@ public enum ContactMatcher {
         return matching.count == 1 ? matching[0] : nil
     }
 
+    /// The contact for a past call: the one matched when it happened, if it
+    /// still exists, otherwise whoever owns its number now. This lets a contact
+    /// saved after the call name it too.
+    public static func match(_ entry: CallHistoryEntry, in contacts: [Contact]) -> Contact? {
+        if let id = entry.contactID, let stored = contacts.first(where: { $0.id == id }) { return stored }
+        return match(CallerIdentity(parsing: entry.dialTarget), in: contacts)
+    }
+
     private static func sameURI(_ stored: String, _ identity: CallerIdentity) -> Bool {
         let parsed = CallerIdentity(parsing: stored)
         return parsed.user != nil && parsed.user == identity.user && parsed.host?.lowercased() == identity.host?.lowercased()

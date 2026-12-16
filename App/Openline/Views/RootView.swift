@@ -150,7 +150,7 @@ struct MenuBarContent: View {
             Divider()
             Menu("Recent Calls") {
                 ForEach(recent) { entry in
-                    Button(entry.displayIdentity) { model.callTarget(for: entry) }
+                    Button(model.displayName(entry)) { model.callTarget(for: entry) }
                 }
             }
         }

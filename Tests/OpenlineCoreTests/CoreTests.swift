@@ -314,6 +314,24 @@ final class MatchingTests: XCTestCase {
         XCTAssertNil(ContactMatcher.match(CallerIdentity(parsing: "sip:101@pbx"), in: [a, b]))
     }
 
+    func testHistoryEntryMatchesContactsSavedAfterTheCall() {
+        func entry(_ target: String, contactID: UUID? = nil) -> CallHistoryEntry {
+            CallHistoryEntry(id: UUID(), dialTarget: target, displayIdentity: target, accountID: UUID(), direction: .incoming,
+                             outcome: .answered, startedAt: Date(), answeredAt: Date(), endedAt: Date(), contactID: contactID,
+                             sipStatus: nil, failureDetail: nil)
+        }
+        let alice = Contact(name: "Alice", numbers: [ContactNumber(value: "+380 50 123 45 67")], internalExtension: "101")
+        let bob = Contact(name: "Bob", sipURI: "sip:bob@example.com")
+        let contacts = [alice, bob]
+        XCTAssertEqual(ContactMatcher.match(entry("0501234567"), in: contacts)?.name, "Alice")
+        XCTAssertEqual(ContactMatcher.match(entry("101"), in: contacts)?.name, "Alice")
+        XCTAssertEqual(ContactMatcher.match(entry("sip:bob@example.com"), in: contacts)?.name, "Bob")
+        XCTAssertNil(ContactMatcher.match(entry("999"), in: contacts))
+        // The contact matched at call time wins while it exists; a deleted one falls back to the number.
+        XCTAssertEqual(ContactMatcher.match(entry("999", contactID: bob.id), in: contacts)?.name, "Bob")
+        XCTAssertEqual(ContactMatcher.match(entry("101", contactID: UUID()), in: contacts)?.name, "Alice")
+    }
+
     func testSearch() {
         let alice = Contact(name: "Alice Smith", company: "Acme", numbers: [ContactNumber(value: "+380 50 123 45 67")],
                             internalExtension: "101", sipURI: "sip:alice@example.com")

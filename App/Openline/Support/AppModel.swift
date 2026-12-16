@@ -186,7 +186,9 @@ enum AppSection: String, CaseIterable, Hashable {
         phone.accounts.first { $0.id == id }?.displayName ?? String(localized: "Removed account")
     }
 
-    func contact(_ id: UUID?) -> Contact? { id.flatMap { id in phone.contacts.first { $0.id == id } } }
+    func contact(for entry: CallHistoryEntry) -> Contact? { ContactMatcher.match(entry, in: phone.contacts) }
+
+    func displayName(_ entry: CallHistoryEntry) -> String { contact(for: entry)?.name ?? entry.displayIdentity }
 
     var menuBarIconVisible: Binding<Bool> {
         // The label holds the only always-alive openWindow action, so it stays

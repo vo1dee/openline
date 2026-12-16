@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Recents and the menu bar's Recent Calls show a contact's name for calls made before the contact was saved (#21).
+
 ## 1.1.0 (2026-11-02)
 
 The main window now has a Settings button in its toolbar and an Add Account button in the sidebar.
