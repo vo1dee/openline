@@ -146,6 +146,12 @@
     "Call updating" : {
 
     },
+    "Call waiting" : {
+
+    },
+    "Call waiting: %@" : {
+
+    },
     "Calling…" : {
 
     },
@@ -257,7 +263,13 @@
     "Enabled" : {
 
     },
+    "End & Answer" : {
+
+    },
     "End Call and Quit" : {
+
+    },
+    "End and Answer" : {
 
     },
     "End the current call and quit?" : {
@@ -324,6 +336,15 @@
 
     },
     "Hold" : {
+
+    },
+    "Hold & Answer" : {
+
+    },
+    "Hold and Answer" : {
+
+    },
+    "Hold this call and return to the other one" : {
 
     },
     "Home" : {
@@ -459,6 +480,9 @@
 
     },
     "On hold" : {
+
+    },
+    "On hold: %@" : {
 
     },
     "Open Phone" : {
@@ -668,6 +692,12 @@
 
     },
     "Stop Test" : {
+
+    },
+    "Swap" : {
+
+    },
+    "Swap Calls" : {
 
     },
     "System" : {

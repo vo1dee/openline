@@ -12,11 +12,17 @@ Nothing here should be assumed to work until checked.
 - **A TLS certificate that chains to a trusted CA.** TLS calls were tested with verification off, and refusal of an untrusted certificate with it on.
 - **The visual design.** The UI was exercised by XCUITest, but no person or screenshot has reviewed layout, Dark Mode, Liquid Glass, or VoiceOver. Contacts, Recents, Settings and CSV import have unit tests below the views only.
 - **Launch at Login, notifications, and other PBXs than Asterisk 20.**
+- **Call waiting in the app.** Hold and answer, end and answer, decline and swap ran against Asterisk through `openline-agent`, with audio checked. The call panel, main window and menu bar controls for a second call, and the notification actions for a waiting call, have not been exercised.
 - **Typing letters in UI tests.** XCUITest drops letters on the non-Latin layout used for testing, so UI test accounts use digits.
 
 ## Behaviour
 
-- One active call at a time. Other incoming calls get 486 Busy Here.
+- At most two calls at a time: one active and one waiting or on hold. A third incoming call gets 486 Busy Here.
+- A call can wait only behind a connected call. An incoming call while another is ringing, dialling or transferring gets 486 Busy Here.
+- No outgoing call can be placed while any call exists, so a second call can only be an incoming one.
+- When the active call ends, the call on hold stays on hold until resumed.
+- The call waiting tone is the ringtone at reduced volume, played through the system output rather than the call's audio device.
+- Do Not Disturb also refuses a call that would wait behind the current one.
 - A REFER from the far end is declined with 603, because it would start a second call. Transfers run by a PBX are unaffected.
 - Host names resolve through DNS servers only. `/etc/hosts` entries and `.local` names don't resolve; use an IP address in Registrar.
 - Codec order applies to all accounts, because PJSIP keeps it per endpoint.

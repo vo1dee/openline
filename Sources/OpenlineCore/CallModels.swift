@@ -246,15 +246,34 @@ public enum HistoryFilter: String, CaseIterable, Sendable {
 
 public enum IncomingCallDecision: Equatable, Sendable {
     case present
+    /// Ring alongside the current call, which keeps going until the user acts.
+    case presentWaiting
     case rejectBusy
     case rejectDoNotDisturb
 
-    public static func decide(hasLiveCall: Bool, doNotDisturb: Bool) -> IncomingCallDecision {
-        if hasLiveCall { return .rejectBusy }
+    /// `current` is the state of the call already shown, if any; `hasSecondCall`
+    /// whether a second call (waiting or held) already exists. At most two calls
+    /// exist at once, and a call can only wait behind one that can be put on hold.
+    public static func decide(current: CallState?, hasSecondCall: Bool, doNotDisturb: Bool) -> IncomingCallDecision {
+        if let current, current.isLive {
+            guard !hasSecondCall, current.canHoldForWaitingCall else { return .rejectBusy }
+            return doNotDisturb ? .rejectDoNotDisturb : .presentWaiting
+        }
         return doNotDisturb ? .rejectDoNotDisturb : .present
     }
 
     /// Both rejections answer 486 Busy Here: it is the response PBXs route to
     /// voicemail or a follow-me rule, unlike 603 which often ends the attempt.
     public static let busyHere = 486
+}
+
+public extension CallState {
+    /// Connected and not in the middle of a transfer, so it can step aside for a
+    /// second call.
+    var canHoldForWaitingCall: Bool {
+        switch self {
+        case .established, .holding, .held, .resuming: true
+        default: false
+        }
+    }
 }
