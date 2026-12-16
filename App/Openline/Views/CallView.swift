@@ -215,17 +215,12 @@ struct TransferSheet: View {
             TextField("Extension, number or SIP address", text: $destination)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(transfer)
-            let found = Array(model.phone.contacts.filter { $0.matches(search: destination) && $0.primaryTarget != nil }.prefix(4))
-            ForEach(found) { contact in
+            let found = model.dialSuggestions(for: destination, limit: 4)
+            ForEach(found) { suggestion in
                 Button {
-                    destination = contact.primaryTarget ?? ""
+                    destination = suggestion.target
                 } label: {
-                    HStack {
-                        Text(contact.name)
-                        Spacer()
-                        Text(contact.primaryTarget ?? "").foregroundStyle(.secondary)
-                    }
-                    .contentShape(Rectangle())
+                    SuggestionRow(suggestion: suggestion)
                 }
                 .buttonStyle(.plain)
             }

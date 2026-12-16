@@ -17,7 +17,7 @@
 
 - Multiple SIP accounts on any standards-compliant server or PBX
 - Calls with mute, hold, DTMF and blind transfer
-- Local contacts and call history
+- Local contacts and call history, with optional name lookup in Mac Contacts
 - Keeps running in the menu bar, so calls still arrive with the window closed
 - No accounts, no cloud, no telemetry. Passwords live in the Keychain
 

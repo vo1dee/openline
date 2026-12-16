@@ -206,6 +206,9 @@
     "Copy Number" : {
 
     },
+    "Couldn't read your contacts: %@" : {
+
+    },
     "DTMF" : {
 
     },
@@ -311,6 +314,9 @@
     "Finish the current call first." : {
 
     },
+    "From Contacts" : {
+
+    },
     "General" : {
 
     },
@@ -383,6 +389,9 @@
     "Light" : {
 
     },
+    "Look Up Names in Mac Contacts" : {
+
+    },
     "Make Default" : {
 
     },
@@ -411,6 +420,9 @@
 
     },
     "Name" : {
+
+    },
+    "Names callers and finds numbers on the keypad using the Contacts app. Openline only reads your contacts, keeps them in memory and never sends them anywhere. Openline's own contacts win when both match." : {
 
     },
     "New Call" : {
@@ -464,10 +476,16 @@
     "Open Phone" : {
 
     },
+    "Open Privacy Settings…" : {
+
+    },
     "Openline" : {
 
     },
     "Openline is free software under the GNU GPL version 3 or later. It uses PJSIP, Opus, libsrtp, WebRTC AEC3 and GRDB; see THIRD_PARTY_LICENSES.md." : {
+
+    },
+    "Openline isn't allowed to read your contacts. Allow it in System Settings, then turn this on again." : {
 
     },
     "Openline keeps running when you close its window, so calls still arrive. Quit it to go offline; while it isn't running, you can't receive calls." : {

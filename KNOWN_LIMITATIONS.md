@@ -12,6 +12,7 @@ Nothing here should be assumed to work until checked.
 - **A TLS certificate that chains to a trusted CA.** TLS calls were tested with verification off, and refusal of an untrusted certificate with it on.
 - **The visual design.** The UI was exercised by XCUITest, but no person or screenshot has reviewed layout, Dark Mode, Liquid Glass, or VoiceOver. Contacts, Recents, Settings and CSV import have unit tests below the views only.
 - **Launch at Login, notifications, and other PBXs than Asterisk 20.**
+- **Mac Contacts lookup in the running app.** Matching, the number index and the setting's handling of a refusal have unit tests with a fake address book. The real permission prompt, reading a real address book, and refreshing when it changes have not been checked.
 - **Typing letters in UI tests.** XCUITest drops letters on the non-Latin layout used for testing, so UI test accounts use digits.
 
 ## Behaviour
@@ -26,6 +27,7 @@ Nothing here should be assumed to work until checked.
 - Detailed logging applies after relaunch.
 - The English string catalog is complete; no Ukrainian translation exists yet.
 - Blind transfer gives up waiting after 32 s and restores the call if no final NOTIFY arrives.
+- Mac Contacts lookup matches phone numbers only, not SIP addresses or email addresses saved in Contacts. A number shared by two people there shows no name.
 
 ## Distribution
 

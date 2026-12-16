@@ -412,4 +412,100 @@ final class SettingsTests: XCTestCase {
     }
 
     func testLaunchAtLoginDefaultsOff() { XCTAssertFalse(ApplicationSettings().launchAtLogin) }
+
+    func testMacContactsOffByDefaultAndForOlderSettings() throws {
+        XCTAssertFalse(ApplicationSettings().useSystemContacts)
+        let decoded = try JSONDecoder().decode(ApplicationSettings.self, from: Data(#"{"doNotDisturb":true}"#.utf8))
+        XCTAssertFalse(decoded.useSystemContacts)
+    }
+}
+
+final class SystemContactTests: XCTestCase {
+    private func system(_ name: String, _ numbers: String...) -> SystemContact {
+        SystemContact(id: name, name: name, numbers: numbers.map { ContactNumber(value: $0) })
+    }
+
+    private func entry(_ target: String, contactID: UUID? = nil) -> CallHistoryEntry {
+        CallHistoryEntry(id: UUID(), dialTarget: target, displayIdentity: target, accountID: UUID(), direction: .incoming,
+                         outcome: .answered, startedAt: Date(), answeredAt: Date(), endedAt: Date(), contactID: contactID,
+                         sipStatus: nil, failureDetail: nil)
+    }
+
+    private func id(_ raw: String) -> CallerIdentity { CallerIdentity(parsing: raw) }
+
+    func testIndexUsesTheSameNumberRules() {
+        let directory = SystemContactDirectory([system("Alice", "+380 50 123 45 67"), system("Bob", "(044) 555-0101", "101"),
+                                                system("Carol", "carol@example.com")])
+        XCTAssertEqual(directory.match(id("sip:0501234567@pbx"))?.name, "Alice", "Trunk 0 form")
+        XCTAssertEqual(directory.match(id("sip:00380501234567@pbx"))?.name, "Alice", "00 international prefix")
+        XCTAssertEqual(directory.match(id("\"Someone\" <sip:+380501234567@pbx>;tag=1"))?.name, "Alice")
+        XCTAssertEqual(directory.match(id("0445550101"))?.name, "Bob", "Bare dial target from history")
+        XCTAssertEqual(directory.match(id("sip:101@pbx"))?.name, "Bob", "Short numbers match exactly")
+        XCTAssertNil(directory.match(id("sip:1012@pbx")))
+        XCTAssertNil(directory.match(id("sip:501234567@pbx")), "A different number sharing the last digits")
+        XCTAssertNil(directory.match(id("sip:999@pbx")))
+    }
+
+    func testIndexAgreesWithLinearMatching() {
+        let numbers = ["+380501234567", "0501234567", "00380501234567", "+14155550123", "4155550123", "101", "1001",
+                       "+3805012345678", "050 123 45 67", "*97", "#21#", "+44 20 7946 0958", "020 7946 0958", "555",
+                       "sip:555@pbx", "+1 (415) 555-0123", "0012", "07946 0958"]
+        let contacts = numbers.enumerated().map { system("C\($0.offset)", $0.element) }
+        let directory = SystemContactDirectory(contacts)
+        for probe in numbers + ["sip:0501234567@pbx", "sip:+14155550123@x", "", "abc"] {
+            let identity = id(probe)
+            let key = identity.user ?? identity.uri
+            let linear = contacts.filter { contact in contact.numbers.contains { NumberMatcher.matches($0.value, key) } }
+            XCTAssertEqual(Set(directory.candidates(identity).map(\.id)), Set(linear.map(\.id)), probe)
+        }
+    }
+
+    func testAmbiguousSystemMatchReturnsNothing() {
+        let directory = SystemContactDirectory([system("Alice", "101"), system("Alicia", "101")])
+        XCTAssertNil(directory.match(id("sip:101@pbx")))
+        XCTAssertNil(ContactMatcher.resolve(id("sip:101@pbx"), local: [], system: directory))
+    }
+
+    func testLocalContactsWin() {
+        let local = Contact(name: "Alice (desk)", internalExtension: "101")
+        let directory = SystemContactDirectory([system("Alice", "101"), system("Bob", "102")])
+        XCTAssertEqual(ContactMatcher.resolve(id("sip:101@pbx"), local: [local], system: directory), .local(local))
+        XCTAssertEqual(ContactMatcher.resolve(id("sip:102@pbx"), local: [local], system: directory)?.name, "Bob")
+        XCTAssertNil(ContactMatcher.resolve(id("sip:103@pbx"), local: [local], system: directory))
+        XCTAssertEqual(ContactMatcher.resolve(id("sip:102@pbx"), local: [local], system: .empty), nil)
+    }
+
+    func testAmbiguousLocalMatchDoesNotBorrowASystemName() {
+        let a = Contact(name: "A", internalExtension: "101")
+        let b = Contact(name: "B", internalExtension: "101")
+        let directory = SystemContactDirectory([system("Alice", "101")])
+        XCTAssertNil(ContactMatcher.resolve(id("sip:101@pbx"), local: [a, b], system: directory))
+    }
+
+    func testHistoryEntriesResolveLocalThenSystem() {
+        let bob = Contact(name: "Bob", internalExtension: "102")
+        let directory = SystemContactDirectory([system("Alice", "+380 50 123 45 67"), system("Robert", "102")])
+        XCTAssertEqual(ContactMatcher.resolve(entry("0501234567"), local: [bob], system: directory)?.name, "Alice")
+        XCTAssertEqual(ContactMatcher.resolve(entry("102"), local: [bob], system: directory), .local(bob))
+        XCTAssertEqual(ContactMatcher.resolve(entry("999", contactID: bob.id), local: [bob], system: directory), .local(bob))
+        // The stored contact was deleted: the number decides.
+        XCTAssertEqual(ContactMatcher.resolve(entry("0501234567", contactID: UUID()), local: [bob], system: directory)?.name, "Alice")
+        XCTAssertNil(ContactMatcher.resolve(entry("0501234567"), local: [bob], system: directory)?.localContact)
+    }
+
+    func testSearch() {
+        let directory = SystemContactDirectory([
+            SystemContact(id: "1", name: "Alice Smith", company: "Acme", numbers: [ContactNumber(value: "+380 50 123 45 67")]),
+            system("Bob", "102"), system("No Number"), system("Alina", "103"),
+        ])
+        XCTAssertEqual(directory.search("ali", limit: 5).map(\.name), ["Alice Smith", "Alina"])
+        XCTAssertEqual(directory.search("ali", limit: 1).map(\.name), ["Alice Smith"])
+        XCTAssertEqual(directory.search("acme", limit: 5).map(\.name), ["Alice Smith"])
+        XCTAssertEqual(directory.search("123 45", limit: 5).map(\.name), ["Alice Smith"])
+        XCTAssertEqual(directory.search("1234567", limit: 5).map(\.name), ["Alice Smith"])
+        XCTAssertEqual(directory.search("ali", limit: 5, where: { $0.name != "Alice Smith" }).map(\.name), ["Alina"])
+        XCTAssertTrue(directory.search("number", limit: 5).isEmpty, "Nothing to dial")
+        XCTAssertTrue(directory.search("", limit: 5).isEmpty)
+        XCTAssertTrue(directory.search("zzz", limit: 5).isEmpty)
+    }
 }

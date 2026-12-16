@@ -340,4 +340,138 @@ struct SlowMicrophone: MicrophoneAccess {
     func testDiagnosticsContainNoCredentials() async throws {
         XCTAssertFalse(phone.diagnosticsReport.contains("secret"))
     }
+
+    func testIncomingNamedFromMacContactsIsNotLinked() async throws {
+        phone.systemContacts = SystemContactDirectory([SystemContact(id: "cn-1", name: "Alice", numbers: [ContactNumber(value: "555")])])
+        incoming()
+        await settled(phone.activeCall?.contactName == "Alice")
+        XCTAssertNil(phone.activeCall?.contactID)
+        try await phone.decline()
+        sip.emit(.callPhase(handle: "in1", phase: .disconnected, code: 603, reason: "Decline", sipCallID: nil))
+        await settled(phone.history.count == 1)
+        XCTAssertNil(phone.history.first?.contactID, "System contacts never reach the database")
+        XCTAssertEqual(phone.history.first?.displayIdentity, "555")
+    }
+
+    func testLocalContactWinsOverMacContactsForLiveCalls() async throws {
+        try phone.save(Contact(name: "Alice (desk)", internalExtension: "555"))
+        phone.systemContacts = SystemContactDirectory([SystemContact(id: "cn-1", name: "Alice", numbers: [ContactNumber(value: "555")])])
+        incoming()
+        await settled(phone.activeCall?.contactName == "Alice (desk)")
+        XCTAssertEqual(phone.activeCall?.contactID, phone.contacts.first?.id)
+    }
+
+    func testOutgoingNamedFromMacContacts() async throws {
+        phone.systemContacts = SystemContactDirectory([SystemContact(id: "cn-1", name: "Bob", numbers: [ContactNumber(value: "102")])])
+        try await phone.dial("102")
+        XCTAssertEqual(phone.activeCall?.contactName, "Bob")
+        XCTAssertNil(phone.activeCall?.contactID)
+    }
+}
+
+final class FakeContactSource: SystemContactSource, @unchecked Sendable {
+    private let lock = NSLock()
+    private var state: SystemContactsAccess
+    private var answer: Bool
+    private var stored: [SystemContact]
+    private var requestCount = 0
+    private var fetchCount = 0
+
+    init(access: SystemContactsAccess, grants: Bool = true, contacts: [SystemContact] = []) {
+        state = access
+        answer = grants
+        stored = contacts
+    }
+
+    var requests: Int { lock.withLock { requestCount } }
+    var fetches: Int { lock.withLock { fetchCount } }
+    func set(_ contacts: [SystemContact]) { lock.withLock { stored = contacts } }
+    func revoke() { lock.withLock { state = .denied } }
+
+    func access() -> SystemContactsAccess { lock.withLock { state } }
+
+    func requestAccess() async -> Bool {
+        lock.withLock {
+            requestCount += 1
+            if state == .notDetermined { state = answer ? .granted : .denied }
+            return state == .granted
+        }
+    }
+
+    func fetch() async throws -> [SystemContact] {
+        lock.withLock {
+            fetchCount += 1
+            return stored
+        }
+    }
+}
+
+@MainActor final class SystemContactBookTests: XCTestCase {
+    private let alice = SystemContact(id: "cn-1", name: "Alice", numbers: [ContactNumber(value: "+380 50 123 45 67")])
+
+    func testDeniedAccessLeavesLookupsOff() async {
+        let source = FakeContactSource(access: .notDetermined, grants: false, contacts: [alice])
+        let book = SystemContactBook(source: source, debounce: .zero)
+        var published: [Int] = []
+        book.onChange = { published.append($0.contacts.count) }
+        let enabled = await book.enable()
+        XCTAssertFalse(enabled)
+        XCTAssertFalse(book.isEnabled)
+        XCTAssertEqual(book.access, .denied)
+        XCTAssertTrue(book.directory.isEmpty)
+        XCTAssertEqual(source.fetches, 0, "Nothing is read without permission")
+        XCTAssertEqual(published, [0])
+    }
+
+    func testAlreadyDeniedDoesNotPromptAgain() async {
+        let source = FakeContactSource(access: .denied, contacts: [alice])
+        let book = SystemContactBook(source: source, debounce: .zero)
+        let enabled = await book.enable()
+        XCTAssertFalse(enabled)
+        XCTAssertEqual(source.requests, 0)
+    }
+
+    func testGrantedAccessLoadsAndDisableForgets() async {
+        let source = FakeContactSource(access: .notDetermined, contacts: [alice])
+        let book = SystemContactBook(source: source, debounce: .zero)
+        var latest: SystemContactDirectory?
+        book.onChange = { latest = $0 }
+        let enabled = await book.enable()
+        XCTAssertTrue(enabled)
+        XCTAssertEqual(source.requests, 1)
+        XCTAssertEqual(book.directory.match(CallerIdentity(parsing: "sip:0501234567@pbx"))?.name, "Alice")
+        XCTAssertEqual(latest?.contacts.count, 1)
+        book.disable()
+        XCTAssertFalse(book.isEnabled)
+        XCTAssertTrue(book.directory.isEmpty)
+        XCTAssertEqual(latest?.isEmpty, true)
+    }
+
+    func testReloadPicksUpAddressBookChanges() async {
+        let source = FakeContactSource(access: .granted, contacts: [alice])
+        let book = SystemContactBook(source: source, debounce: .zero)
+        await book.enable()
+        source.set([alice, SystemContact(id: "cn-2", name: "Bob", numbers: [ContactNumber(value: "102")])])
+        book.reload()
+        for _ in 0..<200 where book.directory.contacts.count != 2 { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(book.directory.match(CallerIdentity(parsing: "sip:102@pbx"))?.name, "Bob")
+    }
+
+    func testReloadWhileOffReadsNothing() async throws {
+        let source = FakeContactSource(access: .granted, contacts: [alice])
+        let book = SystemContactBook(source: source, debounce: .zero)
+        book.reload()
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(source.fetches, 0)
+        XCTAssertTrue(book.directory.isEmpty)
+    }
+
+    func testRevokedAccessAtLaunchStaysOff() async {
+        let source = FakeContactSource(access: .granted, contacts: [alice])
+        source.revoke()
+        let book = SystemContactBook(source: source, debounce: .zero)
+        let enabled = await book.enable()
+        XCTAssertFalse(enabled)
+        XCTAssertEqual(source.fetches, 0)
+    }
 }

@@ -30,6 +30,7 @@ targets:
         com.apple.security.network.server: true
         com.apple.security.device.audio-input: true
         com.apple.security.files.user-selected.read-write: true
+        com.apple.security.personal-information.addressbook: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.openline.softphone
@@ -37,6 +38,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Openline
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Openline uses your microphone to carry your voice during calls. It never records or stores audio.
+        INFOPLIST_KEY_NSContactsUsageDescription: Openline reads names and phone numbers from Contacts to show who is calling and to find numbers as you dial. Your contacts never leave your Mac.
         INFOPLIST_KEY_NSHumanReadableCopyright: Copyright © 2026 Openline contributors. GPL-3.0-or-later.
         ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_STYLE: Manual

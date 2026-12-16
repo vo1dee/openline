@@ -52,14 +52,10 @@ public struct Contact: Identifiable, Equatable, Codable, Sendable, Hashable {
     public var primaryTarget: String? { internalExtension.nonEmpty ?? numbers.first?.value ?? sipURI.nonEmpty }
 
     public func matches(search query: String) -> Bool {
-        let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
-        if needle.isEmpty { return true }
-        if name.lowercased().contains(needle) || (company?.lowercased().contains(needle) ?? false) { return true }
-        let numericNeedle = NumberMatcher.key(needle)
-        return dialTargets.contains { target in
-            target.lowercased().contains(needle)
-                || (!numericNeedle.isEmpty && NumberMatcher.key(target).contains(numericNeedle))
-        }
+        let query = ContactQuery(query)
+        if query.isEmpty { return true }
+        if query.contains(name.lowercased()) || (company.map { query.contains($0.lowercased()) } ?? false) { return true }
+        return dialTargets.contains { query.matches(target: $0.lowercased(), key: NumberMatcher.key($0)) }
     }
 }
 
@@ -67,12 +63,17 @@ public enum ContactMatcher {
     /// The single contact owning this identity. Ambiguous matches return nil:
     /// showing the raw caller is better than naming the wrong person.
     public static func match(_ identity: CallerIdentity, in contacts: [Contact]) -> Contact? {
+        let matching = candidates(identity, in: contacts)
+        return matching.count == 1 ? matching[0] : nil
+    }
+
+    /// Every contact owning this identity.
+    public static func candidates(_ identity: CallerIdentity, in contacts: [Contact]) -> [Contact] {
         let probe = identity.user ?? identity.uri
-        let matching = contacts.filter { contact in
+        return contacts.filter { contact in
             contact.dialTargets.contains { NumberMatcher.matches($0, probe) }
                 || (contact.sipURI.nonEmpty.map { sameURI($0, identity) } ?? false)
         }
-        return matching.count == 1 ? matching[0] : nil
     }
 
     /// The contact for a past call: the one matched when it happened, if it

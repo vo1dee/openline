@@ -35,6 +35,8 @@ public struct ApplicationSettings: Codable, Equatable, Sendable {
     public var codecOrder: [String] = ApplicationSettings.defaultCodecs
     public var diagnosticLogging = false
     public var hasCompletedOnboarding = false
+    /// Name callers from the Mac's Contacts app. Off until the user turns it on.
+    public var useSystemContacts = false
 
     public init() {}
 
@@ -57,6 +59,7 @@ public struct ApplicationSettings: Codable, Equatable, Sendable {
         codecOrder = try c.decodeIfPresent([String].self, forKey: .codecOrder) ?? codecOrder
         diagnosticLogging = try c.decodeIfPresent(Bool.self, forKey: .diagnosticLogging) ?? diagnosticLogging
         hasCompletedOnboarding = try c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? hasCompletedOnboarding
+        useSystemContacts = try c.decodeIfPresent(Bool.self, forKey: .useSystemContacts) ?? useSystemContacts
     }
 }
 

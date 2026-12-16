@@ -46,6 +46,8 @@ public protocol MicrophoneAccess: Sendable {
     public private(set) var lastCallError: PhoneError?
     public private(set) var receivedDTMF = ""
     public private(set) var isRunning = false
+    /// The Mac's contacts, consulted after local ones. Empty while the setting is off.
+    public var systemContacts = SystemContactDirectory.empty
 
     public weak var presenter: (any CallPresenting)?
 
@@ -300,10 +302,7 @@ public protocol MicrophoneAccess: Sendable {
 
         let dialled = DialTarget.sanitized(input)
         var call = SIPCall(accountID: account.id, remote: CallerIdentity(parsing: uri), dialTarget: dialled, direction: .outgoing)
-        if let contact = ContactMatcher.match(CallerIdentity(parsing: uri), in: contacts) {
-            call.contactID = contact.id
-            call.contactName = contact.name
-        }
+        identify(&call, as: CallerIdentity(parsing: uri))
         call.apply(.placed)
         publish(call)
         do {
@@ -517,10 +516,7 @@ public protocol MicrophoneAccess: Sendable {
         var call = SIPCall(accountID: account, remote: identity, dialTarget: identity.user ?? identity.uri, direction: .incoming)
         call.engineHandle = handle
         call.sipCallID = sipCallID
-        if let contact = ContactMatcher.match(identity, in: contacts) {
-            call.contactID = contact.id
-            call.contactName = contact.name
-        }
+        identify(&call, as: identity)
         call.apply(.received)
         let sip = self.sip
         switch IncomingCallDecision.decide(hasLiveCall: hasLiveCall, doNotDisturb: settings.doNotDisturb) {
@@ -535,6 +531,20 @@ public protocol MicrophoneAccess: Sendable {
             call.rejectedByPolicy = true
             calls[handle] = call
             Task { try? await sip.hangup(handle: handle, statusCode: IncomingCallDecision.busyHere) }
+        }
+    }
+
+    /// Only a local contact is linked to the call, and so to its history entry.
+    /// A system contact lends its name for the call's lifetime and is never stored.
+    private func identify(_ call: inout SIPCall, as identity: CallerIdentity) {
+        switch ContactMatcher.resolve(identity, local: contacts, system: systemContacts) {
+        case .local(let contact):
+            call.contactID = contact.id
+            call.contactName = contact.name
+        case .system(let contact):
+            call.contactName = contact.name
+        case nil:
+            break
         }
     }
 

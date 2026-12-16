@@ -10,6 +10,7 @@
 		137248209D73DFF8981FE599 /* RecentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF25A7CE2A48CC4048947106 /* RecentsView.swift */; };
 		20FA58B9A919C85D330D5C4E /* Labels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DECA1305026301A8579B25B /* Labels.swift */; };
 		21372D3F4DDAEED5458540E0 /* SystemServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA8C2ABFABE2C2C923CAE54B /* SystemServices.swift */; };
+		2CA7CB382E0F99D24D99234A /* MacContacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22741A3E5DA889CA0B46641E /* MacContacts.swift */; };
 		3EF0C6973E17E442339C56F5 /* OpenlineApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBAFA48644E22519FE343B29 /* OpenlineApp.swift */; };
 		3FCB690AF72016D24299AA52 /* OpenlineSIP in Frameworks */ = {isa = PBXBuildFile; productRef = 238B58D6E1C80EB3323130FC /* OpenlineSIP */; };
 		424E63CD186F6AD8E8AD2DD3 /* CallPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34525DA931C1CD6816D1CEEF /* CallPanelController.swift */; };
@@ -41,9 +42,11 @@
 
 /* Begin PBXFileReference section */
 		0F6BF9530D1C0B22F6132BA2 /* ContactsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsView.swift; sourceTree = "<group>"; };
+		22741A3E5DA889CA0B46641E /* MacContacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacContacts.swift; sourceTree = "<group>"; };
 		34525DA931C1CD6816D1CEEF /* CallPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPanelController.swift; sourceTree = "<group>"; };
 		35F63F48D1720F5176FDCC40 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		4085C0770FAB4159B5E86493 /* CallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallView.swift; sourceTree = "<group>"; };
+		440DC220966686D127BC4A00 /* agent-ac9e9a4a00e0d4ed3 */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "agent-ac9e9a4a00e0d4ed3"; path = .; sourceTree = SOURCE_ROOT; };
 		4FDC74490A41B0BC1F24CC3C /* Openline.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Openline.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		61C8515D86EBB03232DA3C60 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		673FAF8CD4FD2445B134A782 /* SmokeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmokeUITests.swift; sourceTree = "<group>"; };
@@ -59,7 +62,6 @@
 		EBAFA48644E22519FE343B29 /* OpenlineApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenlineApp.swift; sourceTree = "<group>"; };
 		EF25A7CE2A48CC4048947106 /* RecentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentsView.swift; sourceTree = "<group>"; };
 		FA8C2ABFABE2C2C923CAE54B /* SystemServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemServices.swift; sourceTree = "<group>"; };
-		FDEBECBDC68B51B2F9519785 /* SIP */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SIP; path = .; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -91,6 +93,7 @@
 				35F63F48D1720F5176FDCC40 /* AppDelegate.swift */,
 				A4E374A394B708F2755DB7A2 /* AppModel.swift */,
 				34525DA931C1CD6816D1CEEF /* CallPanelController.swift */,
+				22741A3E5DA889CA0B46641E /* MacContacts.swift */,
 				FA8C2ABFABE2C2C923CAE54B /* SystemServices.swift */,
 			);
 			path = Support;
@@ -123,7 +126,7 @@
 		B032CC3556963818E4FDDF17 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				FDEBECBDC68B51B2F9519785 /* SIP */,
+				440DC220966686D127BC4A00 /* agent-ac9e9a4a00e0d4ed3 */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -284,6 +287,7 @@
 				9077C68D72359169E5E66BAA /* ContactsView.swift in Sources */,
 				DA813A7859F3F536BB6E20E5 /* KeypadView.swift in Sources */,
 				20FA58B9A919C85D330D5C4E /* Labels.swift in Sources */,
+				2CA7CB382E0F99D24D99234A /* MacContacts.swift in Sources */,
 				3EF0C6973E17E442339C56F5 /* OpenlineApp.swift in Sources */,
 				137248209D73DFF8981FE599 /* RecentsView.swift in Sources */,
 				5D385BFB1F36DA8CE8CCC99B /* RootView.swift in Sources */,
@@ -316,6 +320,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Openline;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSContactsUsageDescription = "Openline reads names and phone numbers from Contacts to show who is calling and to find numbers as you dial. Your contacts never leave your Mac.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Openline contributors. GPL-3.0-or-later.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Openline uses your microphone to carry your voice during calls. It never records or stores audio.";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -403,6 +408,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Openline;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSContactsUsageDescription = "Openline reads names and phone numbers from Contacts to show who is calling and to find numbers as you dial. Your contacts never leave your Mac.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Openline contributors. GPL-3.0-or-later.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Openline uses your microphone to carry your voice during calls. It never records or stores audio.";
 				LD_RUNPATH_SEARCH_PATHS = (

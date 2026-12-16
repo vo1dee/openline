@@ -184,8 +184,22 @@ struct CallSettings: View {
                 }
                 .disabled(model.phone.accounts.isEmpty)
             }
+            Section {
+                Toggle("Look Up Names in Mac Contacts", isOn: Binding(get: { model.phone.settings.useSystemContacts },
+                                                                      set: { model.setUseSystemContacts($0) }))
+                Text("Names callers and finds numbers on the keypad using the Contacts app. Openline only reads your contacts, keeps them in memory and never sends them anywhere. Openline's own contacts win when both match.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if model.systemContacts.access == .denied {
+                    Text("Openline isn't allowed to read your contacts. Allow it in System Settings, then turn this on again.")
+                        .font(.caption).foregroundStyle(.orange)
+                    Button("Open Privacy Settings…") { MacContactSource.openPrivacySettings() }
+                } else if let failure = model.systemContacts.failure {
+                    Text("Couldn't read your contacts: \(failure)").font(.caption).foregroundStyle(.red)
+                }
+            }
         }
         .formStyle(.grouped)
+        .task { await model.refreshSystemContactsAccess() }
     }
 
     private var defaultAccount: Binding<UUID?> {
